@@ -12,6 +12,7 @@ The polynomial being solved is: z^3 + 3z^2 - 2z + 1 = 0
 
 from genetics import Specimen, Specie
 from random import random
+from typing import Tuple
 
 class Point(Specimen):
     """
@@ -28,17 +29,17 @@ class Point(Specimen):
         polynomial (tuple): Coefficients of the polynomial (highest degree first)
     """
     
-    mutationFactor = 1e-05
-    initialSide = 1
-    maximumError = 1e-03
-    polynomial = (1, 3, -2, 1)  # Represents z^3 + 3z^2 - 2z + 1
+    mutationFactor: float = 1e-05
+    initialSide: float = 1
+    maximumError: float = 1e-03
+    polynomial: Tuple[int, ...] = (1, 3, -2, 1)  # Represents z^3 + 3z^2 - 2z + 1
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize a new Point with a random complex number."""
         super().__init__()
-        self.z = self.rnd(self.initialSide)
+        self.z: complex = self.rnd(self.initialSide)
 
-    def __add__(self, other):
+    def __add__(self, other: 'Point') -> 'Point':
         """
         Crossover operation: create offspring by averaging two parent complex numbers.
         
@@ -52,7 +53,7 @@ class Point(Specimen):
         p.z = (self.z + other.z) / 2.0
         return p
 
-    def mutate(self):
+    def mutate(self) -> None:
         """
         Apply random mutation by adding a small random complex number.
         
@@ -61,7 +62,7 @@ class Point(Specimen):
         """
         self.z += self.rnd(self.mutationFactor)
 
-    def computeFitness(self):
+    def computeFitness(self) -> None:
         """
         Calculate fitness based on how close the polynomial evaluates to zero.
         
@@ -70,7 +71,7 @@ class Point(Specimen):
         """
         self.fitness = -abs(self.computePolynomial())
 
-    def isSolution(self):
+    def isSolution(self) -> bool:
         """
         Check if this point is close enough to a root to be considered a solution.
         
@@ -79,7 +80,7 @@ class Point(Specimen):
         """
         return self.fitness > -1 * self.maximumError
 
-    def __str__(self):
+    def __str__(self) -> str:
         """
         String representation of the point showing its complex value and fitness.
         
@@ -88,7 +89,7 @@ class Point(Specimen):
         """
         return 'Root: %s, Fitness: %s' % (self.z, self.fitness)
 
-    def rnd(self, amplitude):
+    def rnd(self, amplitude: float) -> complex:
         """
         Generate a random complex number within the specified amplitude.
         
@@ -102,7 +103,7 @@ class Point(Specimen):
         y = (random() - 0.5) * amplitude
         return x + 1j * y
 
-    def computePolynomial(self):
+    def computePolynomial(self) -> complex:
         """
         Evaluate the polynomial at this point's complex number using Horner's method.
         
@@ -112,7 +113,7 @@ class Point(Specimen):
         Returns:
             complex: The value of the polynomial at self.z
         """
-        result = 0
+        result: complex = 0
         for coef in self.polynomial:
             result = self.z * result + coef
         return result

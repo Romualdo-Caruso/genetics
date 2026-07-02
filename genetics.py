@@ -7,6 +7,7 @@ This module provides base classes for implementing genetic algorithms:
 """
 
 from random import randint
+from typing import Type, List
 
 class Specimen:
     """
@@ -19,11 +20,11 @@ class Specimen:
     - Solution checking (determining if the specimen solves the problem)
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize a new specimen with zero fitness."""
-        self.fitness = 0
+        self.fitness: float = 0
 
-    def __lt__(self, other):
+    def __lt__(self, other: 'Specimen') -> bool:
         """
         Compare specimens based on fitness for sorting.
         
@@ -35,7 +36,7 @@ class Specimen:
         """
         return self.fitness < other.fitness
 
-    def __add__(self, other):
+    def __add__(self, other: 'Specimen') -> 'Specimen':
         """
         Crossover operation to create offspring from two parent specimens.
         
@@ -50,7 +51,7 @@ class Specimen:
         """
         raise NotImplementedError()
 
-    def mutate(self):
+    def mutate(self) -> None:
         """
         Apply random mutations to the specimen to maintain genetic diversity.
         
@@ -59,7 +60,7 @@ class Specimen:
         """
         raise NotImplementedError()
 
-    def computeFitness(self):
+    def computeFitness(self) -> None:
         """
         Calculate and set the fitness value for this specimen.
         
@@ -68,7 +69,7 @@ class Specimen:
         """
         raise NotImplementedError()
 
-    def isSolution(self):
+    def isSolution(self) -> bool:
         """
         Check if this specimen represents a valid solution to the problem.
         
@@ -93,17 +94,17 @@ class Specie:
     6. Repeat until solution found or max generations reached
     """
 
-    def __init__(self, specimenClass, populationSize, maxGenerations):
+    def __init__(self, specimenClass: Type[Specimen], populationSize: int, maxGenerations: int) -> None:
         """
         Initialize a new species with a population of specimens.
         
         Args:
-            specimenClass (class): The class to use for creating specimens
+            specimenClass (Type[Specimen]): The class to use for creating specimens
             populationSize (int): Number of specimens in the population
             maxGenerations (int): Maximum number of generations to evolve
         """
-        self.maxGenerations = maxGenerations
-        self.population = []
+        self.maxGenerations: int = maxGenerations
+        self.population: List[Specimen] = []
         
         # Create initial population with random specimens
         for i in range(populationSize):
@@ -113,9 +114,9 @@ class Specie:
         
         # Sort population by fitness (best first)
         self.population.sort(reverse=True)
-        self.generation = 1
+        self.generation: int = 1
 
-    def reproduction(self):
+    def reproduction(self) -> None:
         """
         Perform one generation of reproduction.
         
@@ -138,7 +139,7 @@ class Specie:
         self.population.sort(reverse=True)
         self.population = self.population[0:n]
 
-    def evolution(self):
+    def evolution(self) -> None:
         """
         Run the complete evolutionary process.
         
