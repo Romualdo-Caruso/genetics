@@ -92,9 +92,11 @@ class Specie:
     4. Create offspring through crossover and mutation
     5. Replace worst specimens with offspring
     6. Repeat until solution found or max generations reached
+    
+    Uses elitism to ensure the best specimens always survive to the next generation.
     """
 
-    def __init__(self, specimenClass: Type[Specimen], populationSize: int, maxGenerations: int) -> None:
+    def __init__(self, specimenClass: Type[Specimen], populationSize: int, maxGenerations: int, eliteSize: int = None) -> None:
         """
         Initialize a new species with a population of specimens.
         
@@ -102,9 +104,12 @@ class Specie:
             specimenClass (Type[Specimen]): The class to use for creating specimens
             populationSize (int): Number of specimens in the population
             maxGenerations (int): Maximum number of generations to evolve
+            eliteSize (int, optional): Number of best specimens to preserve each generation.
+                                     Defaults to 10% of population size.
         """
         self.maxGenerations: int = maxGenerations
         self.population: List[Specimen] = []
+        self.eliteSize: int = eliteSize if eliteSize is not None else max(1, populationSize // 10)
         
         # Create initial population with random specimens
         for i in range(populationSize):
@@ -118,26 +123,33 @@ class Specie:
 
     def reproduction(self) -> None:
         """
-        Perform one generation of reproduction.
+        Perform one generation of reproduction with elitism.
         
-        Selects the best half of the population as parents, creates offspring
-        through crossover and mutation, then replaces the worst specimens
-        with the new offspring.
+        Preserves the best specimens (elite), selects parents from the better half
+        of the population, creates offspring through crossover and mutation,
+        then combines elite with offspring to form the next generation.
         """
         n = len(self.population)
-        m = n // 2  # Fixed: removed -1 to create proper number of offspring
+        m = n // 2  # Number of parents for reproduction
+        
+        # Preserve elite specimens (best performers)
+        elite = self.population[:self.eliteSize]
         
         # Create offspring from best specimens
+        offspring = []
         for father in self.population[0:m]:
-            mother = self.population[randint(0, m-1)]  # Fixed: ensure valid index range
+            mother = self.population[randint(0, m-1)]
             son = father + mother  # Crossover
             son.mutate()          # Mutation
             son.computeFitness()  # Evaluate new specimen
-            self.population.append(son)
+            offspring.append(son)
         
-        # Keep only the best specimens (natural selection)
+        # Combine elite with offspring
+        self.population = elite + offspring
+        
+        # Sort and keep only the population size limit
         self.population.sort(reverse=True)
-        self.population = self.population[0:n]
+        self.population = self.population[:n]
 
     def evolution(self) -> None:
         """
