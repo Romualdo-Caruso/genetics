@@ -124,11 +124,11 @@ class Specie:
         with the new offspring.
         """
         n = len(self.population)
-        m = n // 2 - 1
+        m = n // 2  # Fixed: removed -1 to create proper number of offspring
         
         # Create offspring from best specimens
         for father in self.population[0:m]:
-            mother = self.population[randint(0, m)]
+            mother = self.population[randint(0, m-1)]  # Fixed: ensure valid index range
             son = father + mother  # Crossover
             son.mutate()          # Mutation
             son.computeFitness()  # Evaluate new specimen
