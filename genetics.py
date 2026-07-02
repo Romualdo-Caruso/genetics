@@ -1,52 +1,151 @@
-# Classes for a simple genetic algorithm
+"""
+A simple genetic algorithm framework.
+
+This module provides base classes for implementing genetic algorithms:
+- Specimen: Base class for individual solutions in the population
+- Specie: Manages a population of specimens and handles evolution process
+"""
 
 from random import randint
 
 class Specimen:
+    """
+    Base class representing an individual specimen in a genetic algorithm population.
+    
+    Each specimen has a fitness value and must implement methods for:
+    - Crossover (reproduction with another specimen)
+    - Mutation (random changes to improve diversity)
+    - Fitness computation (evaluation of solution quality)
+    - Solution checking (determining if the specimen solves the problem)
+    """
 
     def __init__(self):
+        """Initialize a new specimen with zero fitness."""
         self.fitness = 0
 
-    def __lt__(self,other):
+    def __lt__(self, other):
+        """
+        Compare specimens based on fitness for sorting.
+        
+        Args:
+            other (Specimen): Another specimen to compare with
+            
+        Returns:
+            bool: True if this specimen has lower fitness than other
+        """
         return self.fitness < other.fitness
 
-    def __add__(self,other):
+    def __add__(self, other):
+        """
+        Crossover operation to create offspring from two parent specimens.
+        
+        Args:
+            other (Specimen): The other parent specimen
+            
+        Returns:
+            Specimen: A new offspring specimen
+            
+        Raises:
+            NotImplementedError: Must be implemented by subclasses
+        """
         raise NotImplementedError()
 
     def mutate(self):
+        """
+        Apply random mutations to the specimen to maintain genetic diversity.
+        
+        Raises:
+            NotImplementedError: Must be implemented by subclasses
+        """
         raise NotImplementedError()
 
     def computeFitness(self):
+        """
+        Calculate and set the fitness value for this specimen.
+        
+        Raises:
+            NotImplementedError: Must be implemented by subclasses
+        """
         raise NotImplementedError()
 
     def isSolution(self):
+        """
+        Check if this specimen represents a valid solution to the problem.
+        
+        Returns:
+            bool: True if this specimen solves the problem
+            
+        Raises:
+            NotImplementedError: Must be implemented by subclasses
+        """
         raise NotImplementedError()
 
 class Specie:
+    """
+    Manages a population of specimens and handles the evolutionary process.
+    
+    This class implements the main genetic algorithm loop:
+    1. Initialize a population of random specimens
+    2. Evaluate fitness of all specimens
+    3. Select best specimens for reproduction
+    4. Create offspring through crossover and mutation
+    5. Replace worst specimens with offspring
+    6. Repeat until solution found or max generations reached
+    """
 
     def __init__(self, specimenClass, populationSize, maxGenerations):
+        """
+        Initialize a new species with a population of specimens.
+        
+        Args:
+            specimenClass (class): The class to use for creating specimens
+            populationSize (int): Number of specimens in the population
+            maxGenerations (int): Maximum number of generations to evolve
+        """
         self.maxGenerations = maxGenerations
         self.population = []
+        
+        # Create initial population with random specimens
         for i in range(populationSize):
             specimen = specimenClass()
             specimen.computeFitness()
             self.population.append(specimen)
-        self.population.sort(reverse = True)
+        
+        # Sort population by fitness (best first)
+        self.population.sort(reverse=True)
         self.generation = 1
 
     def reproduction(self):
+        """
+        Perform one generation of reproduction.
+        
+        Selects the best half of the population as parents, creates offspring
+        through crossover and mutation, then replaces the worst specimens
+        with the new offspring.
+        """
         n = len(self.population)
-        m = n//2 - 1
+        m = n // 2 - 1
+        
+        # Create offspring from best specimens
         for father in self.population[0:m]:
-            mother = self.population[randint(0,m)]
-            son = father + mother
-            son.mutate()
-            son.computeFitness()
+            mother = self.population[randint(0, m)]
+            son = father + mother  # Crossover
+            son.mutate()          # Mutation
+            son.computeFitness()  # Evaluate new specimen
             self.population.append(son)
-        self.population.sort(reverse = True)
+        
+        # Keep only the best specimens (natural selection)
+        self.population.sort(reverse=True)
         self.population = self.population[0:n]
 
     def evolution(self):
+        """
+        Run the complete evolutionary process.
+        
+        Continues reproduction cycles until either:
+        - A solution is found (best specimen satisfies isSolution())
+        - Maximum number of generations is reached
+        """
         self.generation = 1
         while not self.population[0].isSolution() and self.generation < self.maxGenerations:
             self.reproduction()
