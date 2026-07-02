@@ -15,7 +15,7 @@ class Point(Specimen):
 
     def __add__(self,other):
         p = Point()
-        self.z = (self.z + other.z) / 2.0
+        p.z = (self.z + other.z) / 2.0
         return p
 
     def mutate(self):
