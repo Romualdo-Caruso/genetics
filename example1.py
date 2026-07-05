@@ -183,7 +183,8 @@ if __name__ == '__main__':
     try:
         # Create a species with 1000 specimens and allow up to 10000 generations
         # Use early convergence detection: stop if no improvement for 100 generations
-        s = Specie(Point, 1000, 10000, convergenceGenerations=100)
+        # Use tournament selection with tournament size of 5 for better genetic pressure
+        s = Specie(Point, 1000, 10000, convergenceGenerations=100, tournamentSize=5)
         
         # Run the evolutionary algorithm
         s.evolution()
@@ -199,6 +200,8 @@ if __name__ == '__main__':
             print(f"Algorithm converged after {convergence_info['generations_without_improvement']} generations without improvement")
         else:
             print("Algorithm completed without convergence")
+        
+        print(f"Tournament size used: {convergence_info['tournament_size']}")
         
     except Exception as e:
         print(f"Error: {e}")

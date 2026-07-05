@@ -6,7 +6,7 @@ This module provides base classes for implementing genetic algorithms:
 - Specie: Manages a population of specimens and handles evolution process
 """
 
-from random import randint
+from random import randint, sample
 from typing import Type, List
 
 class Specimen:
@@ -88,16 +88,17 @@ class Specie:
     This class implements the main genetic algorithm loop:
     1. Initialize a population of random specimens
     2. Evaluate fitness of all specimens
-    3. Select best specimens for reproduction
+    3. Select best specimens for reproduction using tournament selection
     4. Create offspring through crossover and mutation
     5. Replace worst specimens with offspring
     6. Repeat until solution found or max generations reached
     
     Uses elitism to ensure the best specimens always survive to the next generation.
     Includes early convergence detection to stop when population stops improving.
+    Uses tournament selection for better genetic pressure in parent selection.
     """
 
-    def __init__(self, specimenClass: Type[Specimen], populationSize: int, maxGenerations: int, eliteSize: int = None, convergenceGenerations: int = None, convergenceThreshold: float = 1e-10) -> None:
+    def __init__(self, specimenClass: Type[Specimen], populationSize: int, maxGenerations: int, eliteSize: int = None, convergenceGenerations: int = None, convergenceThreshold: float = 1e-10, tournamentSize: int = None) -> None:
         """
         Initialize a new species with a population of specimens.
         
@@ -111,6 +112,8 @@ class Specie:
                                                    before stopping. Defaults to 5% of maxGenerations.
             convergenceThreshold (float, optional): Minimum improvement required to reset
                                                    convergence counter. Defaults to 1e-10.
+            tournamentSize (int, optional): Number of specimens competing in each tournament
+                                          for parent selection. Defaults to 3.
                                      
         Raises:
             ValueError: If parameters are invalid
@@ -135,11 +138,15 @@ class Specie:
         if convergenceThreshold <= 0:
             raise ValueError("convergenceThreshold must be positive")
         
+        if tournamentSize is not None and (tournamentSize <= 0 or tournamentSize > populationSize):
+            raise ValueError("tournamentSize must be between 1 and populationSize")
+        
         self.maxGenerations: int = maxGenerations
         self.population: List[Specimen] = []
         self.eliteSize: int = eliteSize if eliteSize is not None else max(1, populationSize // 10)
         self.convergenceGenerations: int = convergenceGenerations if convergenceGenerations is not None else max(1, maxGenerations // 20)
         self.convergenceThreshold: float = convergenceThreshold
+        self.tournamentSize: int = tournamentSize if tournamentSize is not None else min(3, populationSize)
         
         # Convergence tracking
         self.bestFitness: float = float('-inf')
@@ -163,19 +170,51 @@ class Specie:
         if self.population:
             self.bestFitness = self.population[0].fitness
 
+    def tournamentSelection(self) -> 'Specimen':
+        """
+        Select a parent using tournament selection.
+        
+        Tournament selection works by:
+        1. Randomly selecting tournamentSize specimens from the population
+        2. Returning the specimen with the highest fitness from this tournament
+        
+        This provides better genetic pressure than random selection while
+        still maintaining diversity by giving weaker specimens a chance to compete.
+        
+        Returns:
+            Specimen: The winner of the tournament (specimen with highest fitness)
+            
+        Raises:
+            RuntimeError: If tournament selection fails
+        """
+        try:
+            # Randomly select tournament participants
+            if self.tournamentSize >= len(self.population):
+                # If tournament size is >= population size, just return the best
+                return self.population[0]
+            
+            tournament_participants = sample(self.population, self.tournamentSize)
+            
+            # Return the specimen with the highest fitness
+            winner = max(tournament_participants, key=lambda x: x.fitness)
+            return winner
+            
+        except Exception as e:
+            raise RuntimeError(f"Tournament selection failed: {e}")
+
     def reproduction(self) -> None:
         """
-        Perform one generation of reproduction with elitism.
+        Perform one generation of reproduction with elitism and tournament selection.
         
-        Preserves the best specimens (elite), selects parents from the better half
-        of the population, creates offspring through crossover and mutation,
+        Preserves the best specimens (elite), uses tournament selection to choose
+        parents from the population, creates offspring through crossover and mutation,
         then combines elite with offspring to form the next generation.
         
         Raises:
             RuntimeError: If reproduction fails due to specimen errors
         """
         n = len(self.population)
-        m = n // 2  # Number of parents for reproduction
+        m = n // 2  # Number of offspring to create
         
         if m == 0:
             raise RuntimeError("Population too small for reproduction")
@@ -183,11 +222,15 @@ class Specie:
         # Preserve elite specimens (best performers)
         elite = self.population[:self.eliteSize]
         
-        # Create offspring from best specimens
+        # Create offspring using tournament selection for parent selection
         offspring = []
-        for father in self.population[0:m]:
+        for _ in range(m):
             try:
-                mother = self.population[randint(0, m-1)]
+                # Use tournament selection to choose both parents
+                father = self.tournamentSelection()
+                mother = self.tournamentSelection()
+                
+                # Create offspring through crossover and mutation
                 son = father + mother  # Crossover
                 son.mutate()          # Mutation
                 son.computeFitness()  # Evaluate new specimen
@@ -273,10 +316,12 @@ class Specie:
                 - generations_without_improvement: Number of generations without improvement
                 - best_fitness: Current best fitness value
                 - convergence_threshold: The threshold used for detecting improvement
+                - tournament_size: The size of tournaments used for parent selection
         """
         return {
             'converged': self.converged,
             'generations_without_improvement': self.generationsWithoutImprovement,
             'best_fitness': self.bestFitness,
-            'convergence_threshold': self.convergenceThreshold
+            'convergence_threshold': self.convergenceThreshold,
+            'tournament_size': self.tournamentSize
         }
