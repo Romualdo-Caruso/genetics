@@ -51,9 +51,13 @@ class Specimen:
         """
         raise NotImplementedError()
 
-    def mutate(self) -> None:
+    def mutate(self, mutationRate: float = None) -> None:
         """
         Apply random mutations to the specimen to maintain genetic diversity.
+        
+        Args:
+            mutationRate (float, optional): Custom mutation rate for this mutation.
+                                          If None, uses the specimen's default rate.
         
         Raises:
             NotImplementedError: Must be implemented by subclasses
@@ -96,9 +100,10 @@ class Specie:
     Uses elitism to ensure the best specimens always survive to the next generation.
     Includes early convergence detection to stop when population stops improving.
     Uses tournament selection for better genetic pressure in parent selection.
+    Implements adaptive mutation rate that decreases as the algorithm converges.
     """
 
-    def __init__(self, specimenClass: Type[Specimen], populationSize: int, maxGenerations: int, eliteSize: int = None, convergenceGenerations: int = None, convergenceThreshold: float = 1e-10, tournamentSize: int = None) -> None:
+    def __init__(self, specimenClass: Type[Specimen], populationSize: int, maxGenerations: int, eliteSize: int = None, convergenceGenerations: int = None, convergenceThreshold: float = 1e-10, tournamentSize: int = None, adaptiveMutation: bool = True, initialMutationRate: float = None, finalMutationRate: float = None) -> None:
         """
         Initialize a new species with a population of specimens.
         
@@ -114,6 +119,12 @@ class Specie:
                                                    convergence counter. Defaults to 1e-10.
             tournamentSize (int, optional): Number of specimens competing in each tournament
                                           for parent selection. Defaults to 3.
+            adaptiveMutation (bool, optional): Whether to use adaptive mutation rate.
+                                             Defaults to True.
+            initialMutationRate (float, optional): Starting mutation rate multiplier.
+                                                  Defaults to 1.0.
+            finalMutationRate (float, optional): Ending mutation rate multiplier.
+                                                Defaults to 0.1.
                                      
         Raises:
             ValueError: If parameters are invalid
@@ -141,12 +152,28 @@ class Specie:
         if tournamentSize is not None and (tournamentSize <= 0 or tournamentSize > populationSize):
             raise ValueError("tournamentSize must be between 1 and populationSize")
         
+        if initialMutationRate is not None and initialMutationRate <= 0:
+            raise ValueError("initialMutationRate must be positive")
+        
+        if finalMutationRate is not None and finalMutationRate <= 0:
+            raise ValueError("finalMutationRate must be positive")
+        
+        if (initialMutationRate is not None and finalMutationRate is not None and 
+            finalMutationRate > initialMutationRate):
+            raise ValueError("finalMutationRate should be <= initialMutationRate")
+        
         self.maxGenerations: int = maxGenerations
         self.population: List[Specimen] = []
         self.eliteSize: int = eliteSize if eliteSize is not None else max(1, populationSize // 10)
         self.convergenceGenerations: int = convergenceGenerations if convergenceGenerations is not None else max(1, maxGenerations // 20)
         self.convergenceThreshold: float = convergenceThreshold
         self.tournamentSize: int = tournamentSize if tournamentSize is not None else min(3, populationSize)
+        
+        # Adaptive mutation parameters
+        self.adaptiveMutation: bool = adaptiveMutation
+        self.initialMutationRate: float = initialMutationRate if initialMutationRate is not None else 1.0
+        self.finalMutationRate: float = finalMutationRate if finalMutationRate is not None else 0.1
+        self.currentMutationRate: float = self.initialMutationRate
         
         # Convergence tracking
         self.bestFitness: float = float('-inf')
@@ -169,6 +196,24 @@ class Specie:
         # Initialize best fitness tracking
         if self.population:
             self.bestFitness = self.population[0].fitness
+
+    def updateMutationRate(self) -> None:
+        """
+        Update the current mutation rate based on the generation progress.
+        
+        Uses exponential decay from initialMutationRate to finalMutationRate
+        over the course of maxGenerations. This allows for broad exploration
+        early in the evolution and fine-tuning as the algorithm converges.
+        """
+        if not self.adaptiveMutation:
+            return
+        
+        # Calculate progress as a value between 0 and 1
+        progress = min(self.generation / self.maxGenerations, 1.0)
+        
+        # Use exponential decay: rate = initial * (final/initial)^progress
+        decay_factor = (self.finalMutationRate / self.initialMutationRate) ** progress
+        self.currentMutationRate = self.initialMutationRate * decay_factor
 
     def tournamentSelection(self) -> 'Specimen':
         """
@@ -204,11 +249,13 @@ class Specie:
 
     def reproduction(self) -> None:
         """
-        Perform one generation of reproduction with elitism and tournament selection.
+        Perform one generation of reproduction with elitism, tournament selection,
+        and adaptive mutation rate.
         
         Preserves the best specimens (elite), uses tournament selection to choose
-        parents from the population, creates offspring through crossover and mutation,
-        then combines elite with offspring to form the next generation.
+        parents from the population, creates offspring through crossover and mutation
+        with the current adaptive mutation rate, then combines elite with offspring
+        to form the next generation.
         
         Raises:
             RuntimeError: If reproduction fails due to specimen errors
@@ -218,6 +265,9 @@ class Specie:
         
         if m == 0:
             raise RuntimeError("Population too small for reproduction")
+        
+        # Update mutation rate for this generation
+        self.updateMutationRate()
         
         # Preserve elite specimens (best performers)
         elite = self.population[:self.eliteSize]
@@ -232,7 +282,7 @@ class Specie:
                 
                 # Create offspring through crossover and mutation
                 son = father + mother  # Crossover
-                son.mutate()          # Mutation
+                son.mutate(self.currentMutationRate)  # Adaptive mutation
                 son.computeFitness()  # Evaluate new specimen
                 offspring.append(son)
             except Exception as e:
@@ -317,11 +367,19 @@ class Specie:
                 - best_fitness: Current best fitness value
                 - convergence_threshold: The threshold used for detecting improvement
                 - tournament_size: The size of tournaments used for parent selection
+                - adaptive_mutation: Whether adaptive mutation is enabled
+                - current_mutation_rate: The current mutation rate multiplier
+                - initial_mutation_rate: The starting mutation rate multiplier
+                - final_mutation_rate: The ending mutation rate multiplier
         """
         return {
             'converged': self.converged,
             'generations_without_improvement': self.generationsWithoutImprovement,
             'best_fitness': self.bestFitness,
             'convergence_threshold': self.convergenceThreshold,
-            'tournament_size': self.tournamentSize
+            'tournament_size': self.tournamentSize,
+            'adaptive_mutation': self.adaptiveMutation,
+            'current_mutation_rate': self.currentMutationRate,
+            'initial_mutation_rate': self.initialMutationRate,
+            'final_mutation_rate': self.finalMutationRate
         }

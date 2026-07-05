@@ -77,15 +77,24 @@ class Point(Specimen):
         p.z = (self.z + other.z) / 2.0
         return p
 
-    def mutate(self) -> None:
+    def mutate(self, mutationRate: float = None) -> None:
         """
         Apply random mutation by adding a small random complex number.
         
         The mutation helps maintain genetic diversity and allows the algorithm
         to explore the complex plane around current solutions.
+        
+        Args:
+            mutationRate (float, optional): Multiplier for the mutation factor.
+                                          If None, uses 1.0 (no scaling).
         """
         try:
-            self.z += self.rnd(self.mutationFactor)
+            # Use adaptive mutation rate if provided
+            effective_mutation_factor = self.mutationFactor
+            if mutationRate is not None:
+                effective_mutation_factor *= mutationRate
+            
+            self.z += self.rnd(effective_mutation_factor)
         except Exception as e:
             # If mutation fails, keep the original value
             print(f"Warning: Mutation failed: {e}")
@@ -184,7 +193,9 @@ if __name__ == '__main__':
         # Create a species with 1000 specimens and allow up to 10000 generations
         # Use early convergence detection: stop if no improvement for 100 generations
         # Use tournament selection with tournament size of 5 for better genetic pressure
-        s = Specie(Point, 1000, 10000, convergenceGenerations=100, tournamentSize=5)
+        # Use adaptive mutation: start with high mutation rate (2.0) and decay to low (0.05)
+        s = Specie(Point, 1000, 10000, convergenceGenerations=100, tournamentSize=5,
+                  adaptiveMutation=True, initialMutationRate=2.0, finalMutationRate=0.05)
         
         # Run the evolutionary algorithm
         s.evolution()
@@ -202,6 +213,10 @@ if __name__ == '__main__':
             print("Algorithm completed without convergence")
         
         print(f"Tournament size used: {convergence_info['tournament_size']}")
+        
+        if convergence_info['adaptive_mutation']:
+            print(f"Adaptive mutation: {convergence_info['initial_mutation_rate']:.2f} → {convergence_info['final_mutation_rate']:.2f}")
+            print(f"Final mutation rate: {convergence_info['current_mutation_rate']:.4f}")
         
     except Exception as e:
         print(f"Error: {e}")
