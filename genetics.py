@@ -94,9 +94,10 @@ class Specie:
     6. Repeat until solution found or max generations reached
     
     Uses elitism to ensure the best specimens always survive to the next generation.
+    Includes early convergence detection to stop when population stops improving.
     """
 
-    def __init__(self, specimenClass: Type[Specimen], populationSize: int, maxGenerations: int, eliteSize: int = None) -> None:
+    def __init__(self, specimenClass: Type[Specimen], populationSize: int, maxGenerations: int, eliteSize: int = None, convergenceGenerations: int = None, convergenceThreshold: float = 1e-10) -> None:
         """
         Initialize a new species with a population of specimens.
         
@@ -106,6 +107,10 @@ class Specie:
             maxGenerations (int): Maximum number of generations to evolve
             eliteSize (int, optional): Number of best specimens to preserve each generation.
                                      Defaults to 10% of population size.
+            convergenceGenerations (int, optional): Number of generations without improvement
+                                                   before stopping. Defaults to 5% of maxGenerations.
+            convergenceThreshold (float, optional): Minimum improvement required to reset
+                                                   convergence counter. Defaults to 1e-10.
                                      
         Raises:
             ValueError: If parameters are invalid
@@ -124,9 +129,22 @@ class Specie:
         if eliteSize is not None and (eliteSize < 0 or eliteSize >= populationSize):
             raise ValueError("eliteSize must be between 0 and populationSize-1")
         
+        if convergenceGenerations is not None and convergenceGenerations <= 0:
+            raise ValueError("convergenceGenerations must be positive")
+        
+        if convergenceThreshold <= 0:
+            raise ValueError("convergenceThreshold must be positive")
+        
         self.maxGenerations: int = maxGenerations
         self.population: List[Specimen] = []
         self.eliteSize: int = eliteSize if eliteSize is not None else max(1, populationSize // 10)
+        self.convergenceGenerations: int = convergenceGenerations if convergenceGenerations is not None else max(1, maxGenerations // 20)
+        self.convergenceThreshold: float = convergenceThreshold
+        
+        # Convergence tracking
+        self.bestFitness: float = float('-inf')
+        self.generationsWithoutImprovement: int = 0
+        self.converged: bool = False
         
         # Create initial population with random specimens
         for i in range(populationSize):
@@ -140,6 +158,10 @@ class Specie:
         # Sort population by fitness (best first)
         self.population.sort(reverse=True)
         self.generation: int = 1
+        
+        # Initialize best fitness tracking
+        if self.population:
+            self.bestFitness = self.population[0].fitness
 
     def reproduction(self) -> None:
         """
@@ -185,6 +207,32 @@ class Specie:
         self.population.sort(reverse=True)
         self.population = self.population[:n]
 
+    def checkConvergence(self) -> None:
+        """
+        Check if the population has converged by comparing current best fitness
+        with the previous best fitness.
+        
+        Updates convergence tracking variables and sets converged flag if
+        no significant improvement has been seen for the specified number of generations.
+        """
+        if not self.population:
+            return
+        
+        currentBestFitness = self.population[0].fitness
+        
+        # Check if there's been significant improvement
+        if currentBestFitness - self.bestFitness > self.convergenceThreshold:
+            # Significant improvement found, reset counter
+            self.bestFitness = currentBestFitness
+            self.generationsWithoutImprovement = 0
+        else:
+            # No significant improvement
+            self.generationsWithoutImprovement += 1
+        
+        # Check if we've converged
+        if self.generationsWithoutImprovement >= self.convergenceGenerations:
+            self.converged = True
+
     def evolution(self) -> None:
         """
         Run the complete evolutionary process.
@@ -192,6 +240,7 @@ class Specie:
         Continues reproduction cycles until either:
         - A solution is found (best specimen satisfies isSolution())
         - Maximum number of generations is reached
+        - Population converges (no improvement for convergenceGenerations)
         
         Raises:
             RuntimeError: If evolution fails due to population or reproduction errors
@@ -200,9 +249,34 @@ class Specie:
             raise RuntimeError("Cannot evolve empty population")
         
         self.generation = 1
+        self.converged = False
+        
         try:
-            while not self.population[0].isSolution() and self.generation < self.maxGenerations:
+            while (not self.population[0].isSolution() and 
+                   self.generation < self.maxGenerations and 
+                   not self.converged):
+                
                 self.reproduction()
                 self.generation += 1
+                self.checkConvergence()
+                
         except Exception as e:
             raise RuntimeError(f"Evolution failed at generation {self.generation}: {e}")
+
+    def getConvergenceInfo(self) -> dict:
+        """
+        Get information about the convergence status of the evolution.
+        
+        Returns:
+            dict: Dictionary containing convergence information including:
+                - converged: Whether the algorithm has converged
+                - generations_without_improvement: Number of generations without improvement
+                - best_fitness: Current best fitness value
+                - convergence_threshold: The threshold used for detecting improvement
+        """
+        return {
+            'converged': self.converged,
+            'generations_without_improvement': self.generationsWithoutImprovement,
+            'best_fitness': self.bestFitness,
+            'convergence_threshold': self.convergenceThreshold
+        }

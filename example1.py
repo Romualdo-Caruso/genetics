@@ -182,7 +182,8 @@ class Point(Specimen):
 if __name__ == '__main__':
     try:
         # Create a species with 1000 specimens and allow up to 10000 generations
-        s = Specie(Point, 1000, 10000)
+        # Use early convergence detection: stop if no improvement for 100 generations
+        s = Specie(Point, 1000, 10000, convergenceGenerations=100)
         
         # Run the evolutionary algorithm
         s.evolution()
@@ -191,6 +192,13 @@ if __name__ == '__main__':
         print('Polynomial coefficients:', Point.polynomial)
         print('Generations:', s.generation)
         print(s.population[0])  # Best solution found
+        
+        # Display convergence information
+        convergence_info = s.getConvergenceInfo()
+        if convergence_info['converged']:
+            print(f"Algorithm converged after {convergence_info['generations_without_improvement']} generations without improvement")
+        else:
+            print("Algorithm completed without convergence")
         
     except Exception as e:
         print(f"Error: {e}")
