@@ -106,16 +106,36 @@ class Specie:
             maxGenerations (int): Maximum number of generations to evolve
             eliteSize (int, optional): Number of best specimens to preserve each generation.
                                      Defaults to 10% of population size.
+                                     
+        Raises:
+            ValueError: If parameters are invalid
+            TypeError: If specimenClass is not a subclass of Specimen
         """
+        # Parameter validation
+        if not issubclass(specimenClass, Specimen):
+            raise TypeError("specimenClass must be a subclass of Specimen")
+        
+        if populationSize <= 0:
+            raise ValueError("populationSize must be positive")
+        
+        if maxGenerations <= 0:
+            raise ValueError("maxGenerations must be positive")
+        
+        if eliteSize is not None and (eliteSize < 0 or eliteSize >= populationSize):
+            raise ValueError("eliteSize must be between 0 and populationSize-1")
+        
         self.maxGenerations: int = maxGenerations
         self.population: List[Specimen] = []
         self.eliteSize: int = eliteSize if eliteSize is not None else max(1, populationSize // 10)
         
         # Create initial population with random specimens
         for i in range(populationSize):
-            specimen = specimenClass()
-            specimen.computeFitness()
-            self.population.append(specimen)
+            try:
+                specimen = specimenClass()
+                specimen.computeFitness()
+                self.population.append(specimen)
+            except Exception as e:
+                raise RuntimeError(f"Failed to create specimen {i}: {e}")
         
         # Sort population by fitness (best first)
         self.population.sort(reverse=True)
@@ -128,9 +148,15 @@ class Specie:
         Preserves the best specimens (elite), selects parents from the better half
         of the population, creates offspring through crossover and mutation,
         then combines elite with offspring to form the next generation.
+        
+        Raises:
+            RuntimeError: If reproduction fails due to specimen errors
         """
         n = len(self.population)
         m = n // 2  # Number of parents for reproduction
+        
+        if m == 0:
+            raise RuntimeError("Population too small for reproduction")
         
         # Preserve elite specimens (best performers)
         elite = self.population[:self.eliteSize]
@@ -138,11 +164,19 @@ class Specie:
         # Create offspring from best specimens
         offspring = []
         for father in self.population[0:m]:
-            mother = self.population[randint(0, m-1)]
-            son = father + mother  # Crossover
-            son.mutate()          # Mutation
-            son.computeFitness()  # Evaluate new specimen
-            offspring.append(son)
+            try:
+                mother = self.population[randint(0, m-1)]
+                son = father + mother  # Crossover
+                son.mutate()          # Mutation
+                son.computeFitness()  # Evaluate new specimen
+                offspring.append(son)
+            except Exception as e:
+                # Skip this offspring if creation fails, but continue with others
+                print(f"Warning: Failed to create offspring: {e}")
+                continue
+        
+        if not offspring:
+            raise RuntimeError("Failed to create any offspring")
         
         # Combine elite with offspring
         self.population = elite + offspring
@@ -158,8 +192,17 @@ class Specie:
         Continues reproduction cycles until either:
         - A solution is found (best specimen satisfies isSolution())
         - Maximum number of generations is reached
+        
+        Raises:
+            RuntimeError: If evolution fails due to population or reproduction errors
         """
+        if not self.population:
+            raise RuntimeError("Cannot evolve empty population")
+        
         self.generation = 1
-        while not self.population[0].isSolution() and self.generation < self.maxGenerations:
-            self.reproduction()
-            self.generation += 1
+        try:
+            while not self.population[0].isSolution() and self.generation < self.maxGenerations:
+                self.reproduction()
+                self.generation += 1
+        except Exception as e:
+            raise RuntimeError(f"Evolution failed at generation {self.generation}: {e}")

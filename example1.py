@@ -35,7 +35,25 @@ class Point(Specimen):
     polynomial: Tuple[int, ...] = (1, 3, -2, 1)  # Represents z^3 + 3z^2 - 2z + 1
 
     def __init__(self) -> None:
-        """Initialize a new Point with a random complex number."""
+        """
+        Initialize a new Point with a random complex number.
+        
+        Raises:
+            ValueError: If class attributes are invalid
+        """
+        # Parameter validation
+        if self.mutationFactor <= 0:
+            raise ValueError("mutationFactor must be positive")
+        
+        if self.initialSide <= 0:
+            raise ValueError("initialSide must be positive")
+        
+        if self.maximumError <= 0:
+            raise ValueError("maximumError must be positive")
+        
+        if not self.polynomial or len(self.polynomial) == 0:
+            raise ValueError("polynomial must not be empty")
+        
         super().__init__()
         self.z: complex = self.rnd(self.initialSide)
 
@@ -48,7 +66,13 @@ class Point(Specimen):
             
         Returns:
             Point: A new point with complex number averaged from both parents
+            
+        Raises:
+            TypeError: If other is not a Point instance
         """
+        if not isinstance(other, Point):
+            raise TypeError("Can only crossover with another Point")
+        
         p = Point()
         p.z = (self.z + other.z) / 2.0
         return p
@@ -60,7 +84,11 @@ class Point(Specimen):
         The mutation helps maintain genetic diversity and allows the algorithm
         to explore the complex plane around current solutions.
         """
-        self.z += self.rnd(self.mutationFactor)
+        try:
+            self.z += self.rnd(self.mutationFactor)
+        except Exception as e:
+            # If mutation fails, keep the original value
+            print(f"Warning: Mutation failed: {e}")
 
     def computeFitness(self) -> None:
         """
@@ -68,8 +96,17 @@ class Point(Specimen):
         
         Fitness is the negative absolute value of the polynomial evaluation,
         so points closer to actual roots (where polynomial ≈ 0) have higher fitness.
+        
+        Raises:
+            RuntimeError: If fitness computation fails
         """
-        self.fitness = -abs(self.computePolynomial())
+        try:
+            poly_value = self.computePolynomial()
+            self.fitness = -abs(poly_value)
+        except Exception as e:
+            # Set very low fitness if computation fails
+            self.fitness = float('-inf')
+            print(f"Warning: Fitness computation failed for {self.z}: {e}")
 
     def isSolution(self) -> bool:
         """
@@ -78,7 +115,10 @@ class Point(Specimen):
         Returns:
             bool: True if the polynomial evaluation is within the acceptable error threshold
         """
-        return self.fitness > -1 * self.maximumError
+        try:
+            return self.fitness > -1 * self.maximumError
+        except Exception:
+            return False
 
     def __str__(self) -> str:
         """
@@ -98,7 +138,13 @@ class Point(Specimen):
             
         Returns:
             complex: Random complex number with both parts in [-amplitude/2, amplitude/2]
+            
+        Raises:
+            ValueError: If amplitude is not positive
         """
+        if amplitude <= 0:
+            raise ValueError("amplitude must be positive")
+        
         x = (random() - 0.5) * amplitude
         y = (random() - 0.5) * amplitude
         return x + 1j * y
@@ -112,20 +158,39 @@ class Point(Specimen):
         
         Returns:
             complex: The value of the polynomial at self.z
+            
+        Raises:
+            ValueError: If polynomial is empty
+            OverflowError: If computation results in overflow
         """
-        result: complex = 0
-        for coef in self.polynomial:
-            result = self.z * result + coef
-        return result
+        if not self.polynomial:
+            raise ValueError("Cannot evaluate empty polynomial")
+        
+        try:
+            result: complex = 0
+            for coef in self.polynomial:
+                result = self.z * result + coef
+            
+            # Check for overflow/invalid results
+            if not (abs(result.real) < float('inf') and abs(result.imag) < float('inf')):
+                raise OverflowError("Polynomial evaluation resulted in overflow")
+            
+            return result
+        except Exception as e:
+            raise RuntimeError(f"Polynomial evaluation failed: {e}")
 
 if __name__ == '__main__':
-    # Create a species with 1000 specimens and allow up to 10000 generations
-    s = Specie(Point, 1000, 10000)
-    
-    # Run the evolutionary algorithm
-    s.evolution()
-    
-    # Display results
-    print('Polynomial coefficients:', Point.polynomial)
-    print('Generations:', s.generation)
-    print(s.population[0])  # Best solution found
+    try:
+        # Create a species with 1000 specimens and allow up to 10000 generations
+        s = Specie(Point, 1000, 10000)
+        
+        # Run the evolutionary algorithm
+        s.evolution()
+        
+        # Display results
+        print('Polynomial coefficients:', Point.polynomial)
+        print('Generations:', s.generation)
+        print(s.population[0])  # Best solution found
+        
+    except Exception as e:
+        print(f"Error: {e}")
