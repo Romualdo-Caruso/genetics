@@ -7,7 +7,8 @@ This module provides base classes for implementing genetic algorithms:
 """
 
 from random import randint, sample
-from typing import Type, List
+from typing import Type, List, Optional, Callable
+import time
 
 class Specimen:
     """
@@ -101,9 +102,10 @@ class Specie:
     Includes early convergence detection to stop when population stops improving.
     Uses tournament selection for better genetic pressure in parent selection.
     Implements adaptive mutation rate that decreases as the algorithm converges.
+    Provides optional progress tracking and logging for long-running evolutions.
     """
 
-    def __init__(self, specimenClass: Type[Specimen], populationSize: int, maxGenerations: int, eliteSize: int = None, convergenceGenerations: int = None, convergenceThreshold: float = 1e-10, tournamentSize: int = None, adaptiveMutation: bool = True, initialMutationRate: float = None, finalMutationRate: float = None) -> None:
+    def __init__(self, specimenClass: Type[Specimen], populationSize: int, maxGenerations: int, eliteSize: int = None, convergenceGenerations: int = None, convergenceThreshold: float = 1e-10, tournamentSize: int = None, adaptiveMutation: bool = True, initialMutationRate: float = None, finalMutationRate: float = None, progressCallback: Optional[Callable] = None, logInterval: int = None, verbose: bool = False) -> None:
         """
         Initialize a new species with a population of specimens.
         
@@ -125,6 +127,10 @@ class Specie:
                                                   Defaults to 1.0.
             finalMutationRate (float, optional): Ending mutation rate multiplier.
                                                 Defaults to 0.1.
+            progressCallback (Callable, optional): Function to call with progress updates.
+                                                  Should accept (generation, best_fitness, progress_percent).
+            logInterval (int, optional): Log progress every N generations. Defaults to 1% of maxGenerations.
+            verbose (bool, optional): Whether to print detailed progress information. Defaults to False.
                                      
         Raises:
             ValueError: If parameters are invalid
@@ -162,6 +168,9 @@ class Specie:
             finalMutationRate > initialMutationRate):
             raise ValueError("finalMutationRate should be <= initialMutationRate")
         
+        if logInterval is not None and logInterval <= 0:
+            raise ValueError("logInterval must be positive")
+        
         self.maxGenerations: int = maxGenerations
         self.population: List[Specimen] = []
         self.eliteSize: int = eliteSize if eliteSize is not None else max(1, populationSize // 10)
@@ -174,6 +183,13 @@ class Specie:
         self.initialMutationRate: float = initialMutationRate if initialMutationRate is not None else 1.0
         self.finalMutationRate: float = finalMutationRate if finalMutationRate is not None else 0.1
         self.currentMutationRate: float = self.initialMutationRate
+        
+        # Progress tracking parameters
+        self.progressCallback: Optional[Callable] = progressCallback
+        self.logInterval: int = logInterval if logInterval is not None else max(1, maxGenerations // 100)
+        self.verbose: bool = verbose
+        self.startTime: float = 0.0
+        self.fitnessHistory: List[float] = []
         
         # Convergence tracking
         self.bestFitness: float = float('-inf')
@@ -196,6 +212,48 @@ class Specie:
         # Initialize best fitness tracking
         if self.population:
             self.bestFitness = self.population[0].fitness
+            self.fitnessHistory.append(self.bestFitness)
+
+    def logProgress(self) -> None:
+        """
+        Log progress information for the current generation.
+        
+        Calls the progress callback if provided and prints progress information
+        if verbose mode is enabled. Logs at the specified interval.
+        """
+        if self.generation % self.logInterval != 0 and self.generation != 1:
+            return
+        
+        # Calculate progress percentage
+        progress_percent = (self.generation / self.maxGenerations) * 100
+        
+        # Calculate elapsed time
+        elapsed_time = time.time() - self.startTime
+        
+        # Estimate remaining time
+        if self.generation > 1:
+            time_per_generation = elapsed_time / (self.generation - 1)
+            remaining_generations = self.maxGenerations - self.generation
+            estimated_remaining = time_per_generation * remaining_generations
+        else:
+            estimated_remaining = 0
+        
+        # Call progress callback if provided
+        if self.progressCallback:
+            try:
+                self.progressCallback(self.generation, self.bestFitness, progress_percent)
+            except Exception as e:
+                print(f"Warning: Progress callback failed: {e}")
+        
+        # Print verbose progress information
+        if self.verbose:
+            print(f"Generation {self.generation:6d}/{self.maxGenerations} "
+                  f"({progress_percent:5.1f}%) | "
+                  f"Best Fitness: {self.bestFitness:12.6e} | "
+                  f"Mutation Rate: {self.currentMutationRate:6.4f} | "
+                  f"No Improvement: {self.generationsWithoutImprovement:4d} | "
+                  f"Elapsed: {elapsed_time:6.1f}s | "
+                  f"ETA: {estimated_remaining:6.1f}s")
 
     def updateMutationRate(self) -> None:
         """
@@ -313,6 +371,9 @@ class Specie:
         
         currentBestFitness = self.population[0].fitness
         
+        # Track fitness history
+        self.fitnessHistory.append(currentBestFitness)
+        
         # Check if there's been significant improvement
         if currentBestFitness - self.bestFitness > self.convergenceThreshold:
             # Significant improvement found, reset counter
@@ -343,6 +404,18 @@ class Specie:
         
         self.generation = 1
         self.converged = False
+        self.startTime = time.time()
+        
+        if self.verbose:
+            print(f"Starting evolution with {len(self.population)} specimens for up to {self.maxGenerations} generations")
+            print(f"Elite size: {self.eliteSize}, Tournament size: {self.tournamentSize}")
+            print(f"Convergence: {self.convergenceGenerations} generations, threshold: {self.convergenceThreshold}")
+            if self.adaptiveMutation:
+                print(f"Adaptive mutation: {self.initialMutationRate} → {self.finalMutationRate}")
+            print("-" * 100)
+        
+        # Log initial progress
+        self.logProgress()
         
         try:
             while (not self.population[0].isSolution() and 
@@ -352,9 +425,22 @@ class Specie:
                 self.reproduction()
                 self.generation += 1
                 self.checkConvergence()
+                self.logProgress()
                 
         except Exception as e:
             raise RuntimeError(f"Evolution failed at generation {self.generation}: {e}")
+        
+        # Final progress log
+        if self.verbose:
+            print("-" * 100)
+            total_time = time.time() - self.startTime
+            print(f"Evolution completed in {total_time:.2f} seconds")
+            if self.population[0].isSolution():
+                print("Solution found!")
+            elif self.converged:
+                print("Algorithm converged (no improvement)")
+            else:
+                print("Maximum generations reached")
 
     def getConvergenceInfo(self) -> dict:
         """
@@ -371,7 +457,11 @@ class Specie:
                 - current_mutation_rate: The current mutation rate multiplier
                 - initial_mutation_rate: The starting mutation rate multiplier
                 - final_mutation_rate: The ending mutation rate multiplier
+                - fitness_history: List of best fitness values over generations
+                - total_time: Total evolution time in seconds
         """
+        total_time = time.time() - self.startTime if self.startTime > 0 else 0
+        
         return {
             'converged': self.converged,
             'generations_without_improvement': self.generationsWithoutImprovement,
@@ -381,5 +471,32 @@ class Specie:
             'adaptive_mutation': self.adaptiveMutation,
             'current_mutation_rate': self.currentMutationRate,
             'initial_mutation_rate': self.initialMutationRate,
-            'final_mutation_rate': self.finalMutationRate
+            'final_mutation_rate': self.finalMutationRate,
+            'fitness_history': self.fitnessHistory.copy(),
+            'total_time': total_time
         }
+
+    def getFitnessHistory(self) -> List[float]:
+        """
+        Get the history of best fitness values over generations.
+        
+        Returns:
+            List[float]: List of best fitness values, one per generation
+        """
+        return self.fitnessHistory.copy()
+
+    def getProgressBar(self, width: int = 50) -> str:
+        """
+        Generate a text-based progress bar showing evolution progress.
+        
+        Args:
+            width (int): Width of the progress bar in characters
+            
+        Returns:
+            str: Formatted progress bar string
+        """
+        progress = min(self.generation / self.maxGenerations, 1.0)
+        filled = int(width * progress)
+        bar = '█' * filled + '░' * (width - filled)
+        percentage = progress * 100
+        return f"[{bar}] {percentage:5.1f}%"

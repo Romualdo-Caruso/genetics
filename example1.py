@@ -188,25 +188,45 @@ class Point(Specimen):
         except Exception as e:
             raise RuntimeError(f"Polynomial evaluation failed: {e}")
 
+def progress_callback(generation: int, best_fitness: float, progress_percent: float) -> None:
+    """
+    Custom progress callback function for demonstration.
+    
+    Args:
+        generation (int): Current generation number
+        best_fitness (float): Best fitness value in current generation
+        progress_percent (float): Progress percentage (0-100)
+    """
+    if generation % 500 == 0:  # Log every 500 generations
+        print(f"Custom callback: Gen {generation}, Fitness: {best_fitness:.6e}, Progress: {progress_percent:.1f}%")
+
 if __name__ == '__main__':
     try:
         # Create a species with 1000 specimens and allow up to 10000 generations
         # Use early convergence detection: stop if no improvement for 100 generations
         # Use tournament selection with tournament size of 5 for better genetic pressure
         # Use adaptive mutation: start with high mutation rate (2.0) and decay to low (0.05)
+        # Enable verbose progress tracking with custom callback and 50-generation intervals
         s = Specie(Point, 1000, 10000, convergenceGenerations=100, tournamentSize=5,
-                  adaptiveMutation=True, initialMutationRate=2.0, finalMutationRate=0.05)
+                  adaptiveMutation=True, initialMutationRate=2.0, finalMutationRate=0.05,
+                  progressCallback=progress_callback, logInterval=50, verbose=True)
         
         # Run the evolutionary algorithm
         s.evolution()
         
         # Display results
+        print('\nFinal Results:')
+        print('=' * 50)
         print('Polynomial coefficients:', Point.polynomial)
         print('Generations:', s.generation)
         print(s.population[0])  # Best solution found
         
         # Display convergence information
         convergence_info = s.getConvergenceInfo()
+        print(f'\nEvolution Summary:')
+        print(f'Total time: {convergence_info["total_time"]:.2f} seconds')
+        print(f'Generations per second: {s.generation / convergence_info["total_time"]:.1f}')
+        
         if convergence_info['converged']:
             print(f"Algorithm converged after {convergence_info['generations_without_improvement']} generations without improvement")
         else:
@@ -217,6 +237,17 @@ if __name__ == '__main__':
         if convergence_info['adaptive_mutation']:
             print(f"Adaptive mutation: {convergence_info['initial_mutation_rate']:.2f} → {convergence_info['final_mutation_rate']:.2f}")
             print(f"Final mutation rate: {convergence_info['current_mutation_rate']:.4f}")
+        
+        # Show progress bar
+        print(f"\nProgress: {s.getProgressBar()}")
+        
+        # Show fitness improvement
+        fitness_history = s.getFitnessHistory()
+        if len(fitness_history) > 1:
+            initial_fitness = fitness_history[0]
+            final_fitness = fitness_history[-1]
+            improvement = final_fitness - initial_fitness
+            print(f"Fitness improvement: {initial_fitness:.6e} → {final_fitness:.6e} (Δ{improvement:.6e})")
         
     except Exception as e:
         print(f"Error: {e}")
