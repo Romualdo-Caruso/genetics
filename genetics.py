@@ -10,9 +10,11 @@ from random import randint, sample
 from typing import Type, List, Optional, Callable
 import time
 
+
 class Specimen:
     """
-    Base class representing an individual specimen in a genetic algorithm population.
+    Base class representing an individual specimen in a genetic algorithm
+    population.
     
     Each specimen has a fitness value and must implement methods for:
     - Crossover (reproduction with another specimen)
@@ -57,8 +59,8 @@ class Specimen:
         Apply random mutations to the specimen to maintain genetic diversity.
         
         Args:
-            mutationRate (float, optional): Custom mutation rate for this mutation.
-                                          If None, uses the specimen's default rate.
+            mutationRate (float, optional): Custom mutation rate for this
+                mutation. If None, uses the specimen's default rate.
         
         Raises:
             NotImplementedError: Must be implemented by subclasses
@@ -86,6 +88,7 @@ class Specimen:
         """
         raise NotImplementedError()
 
+
 class Specie:
     """
     Manages a population of specimens and handles the evolutionary process.
@@ -98,39 +101,53 @@ class Specie:
     5. Replace worst specimens with offspring
     6. Repeat until solution found or max generations reached
     
-    Uses elitism to ensure the best specimens always survive to the next generation.
-    Includes early convergence detection to stop when population stops improving.
-    Uses tournament selection for better genetic pressure in parent selection.
-    Implements adaptive mutation rate that decreases as the algorithm converges.
-    Provides optional progress tracking and logging for long-running evolutions.
+    Uses elitism to ensure the best specimens always survive to the next
+    generation. Includes early convergence detection to stop when population
+    stops improving. Uses tournament selection for better genetic pressure in
+    parent selection. Implements adaptive mutation rate that decreases as the
+    algorithm converges. Provides optional progress tracking and logging for
+    long-running evolutions.
     """
 
-    def __init__(self, specimenClass: Type[Specimen], populationSize: int, maxGenerations: int, eliteSize: int = None, convergenceGenerations: int = None, convergenceThreshold: float = 1e-10, tournamentSize: int = None, adaptiveMutation: bool = True, initialMutationRate: float = None, finalMutationRate: float = None, progressCallback: Optional[Callable] = None, logInterval: int = None, verbose: bool = False) -> None:
+    def __init__(self, specimenClass: Type[Specimen], populationSize: int,
+                 maxGenerations: int, eliteSize: int = None,
+                 convergenceGenerations: int = None,
+                 convergenceThreshold: float = 1e-10,
+                 tournamentSize: int = None, adaptiveMutation: bool = True,
+                 initialMutationRate: float = None,
+                 finalMutationRate: float = None,
+                 progressCallback: Optional[Callable] = None,
+                 logInterval: int = None, verbose: bool = False) -> None:
         """
         Initialize a new species with a population of specimens.
         
         Args:
-            specimenClass (Type[Specimen]): The class to use for creating specimens
+            specimenClass (Type[Specimen]): The class to use for creating
+                specimens
             populationSize (int): Number of specimens in the population
             maxGenerations (int): Maximum number of generations to evolve
-            eliteSize (int, optional): Number of best specimens to preserve each generation.
-                                     Defaults to 10% of population size.
-            convergenceGenerations (int, optional): Number of generations without improvement
-                                                   before stopping. Defaults to 5% of maxGenerations.
-            convergenceThreshold (float, optional): Minimum improvement required to reset
-                                                   convergence counter. Defaults to 1e-10.
-            tournamentSize (int, optional): Number of specimens competing in each tournament
-                                          for parent selection. Defaults to 3.
-            adaptiveMutation (bool, optional): Whether to use adaptive mutation rate.
-                                             Defaults to True.
-            initialMutationRate (float, optional): Starting mutation rate multiplier.
-                                                  Defaults to 1.0.
-            finalMutationRate (float, optional): Ending mutation rate multiplier.
-                                                Defaults to 0.1.
-            progressCallback (Callable, optional): Function to call with progress updates.
-                                                  Should accept (generation, best_fitness, progress_percent).
-            logInterval (int, optional): Log progress every N generations. Defaults to 1% of maxGenerations.
-            verbose (bool, optional): Whether to print detailed progress information. Defaults to False.
+            eliteSize (int, optional): Number of best specimens to preserve
+                each generation. Defaults to 10% of population size.
+            convergenceGenerations (int, optional): Number of generations
+                without improvement before stopping. Defaults to 5% of
+                maxGenerations.
+            convergenceThreshold (float, optional): Minimum improvement
+                required to reset convergence counter. Defaults to 1e-10.
+            tournamentSize (int, optional): Number of specimens competing in
+                each tournament for parent selection. Defaults to 3.
+            adaptiveMutation (bool, optional): Whether to use adaptive
+                mutation rate. Defaults to True.
+            initialMutationRate (float, optional): Starting mutation rate
+                multiplier. Defaults to 1.0.
+            finalMutationRate (float, optional): Ending mutation rate
+                multiplier. Defaults to 0.1.
+            progressCallback (Callable, optional): Function to call with
+                progress updates. Should accept (generation, best_fitness,
+                progress_percent).
+            logInterval (int, optional): Log progress every N generations.
+                Defaults to 1% of maxGenerations.
+            verbose (bool, optional): Whether to print detailed progress
+                information. Defaults to False.
                                      
         Raises:
             ValueError: If parameters are invalid
@@ -146,17 +163,22 @@ class Specie:
         if maxGenerations <= 0:
             raise ValueError("maxGenerations must be positive")
         
-        if eliteSize is not None and (eliteSize < 0 or eliteSize >= populationSize):
-            raise ValueError("eliteSize must be between 0 and populationSize-1")
+        if (eliteSize is not None and
+                (eliteSize < 0 or eliteSize >= populationSize)):
+            raise ValueError("eliteSize must be between 0 and "
+                           "populationSize-1")
         
-        if convergenceGenerations is not None and convergenceGenerations <= 0:
+        if (convergenceGenerations is not None and
+                convergenceGenerations <= 0):
             raise ValueError("convergenceGenerations must be positive")
         
         if convergenceThreshold <= 0:
             raise ValueError("convergenceThreshold must be positive")
         
-        if tournamentSize is not None and (tournamentSize <= 0 or tournamentSize > populationSize):
-            raise ValueError("tournamentSize must be between 1 and populationSize")
+        if (tournamentSize is not None and
+                (tournamentSize <= 0 or tournamentSize > populationSize)):
+            raise ValueError("tournamentSize must be between 1 and "
+                           "populationSize")
         
         if initialMutationRate is not None and initialMutationRate <= 0:
             raise ValueError("initialMutationRate must be positive")
@@ -164,29 +186,40 @@ class Specie:
         if finalMutationRate is not None and finalMutationRate <= 0:
             raise ValueError("finalMutationRate must be positive")
         
-        if (initialMutationRate is not None and finalMutationRate is not None and 
-            finalMutationRate > initialMutationRate):
-            raise ValueError("finalMutationRate should be <= initialMutationRate")
+        if (initialMutationRate is not None and
+                finalMutationRate is not None and
+                finalMutationRate > initialMutationRate):
+            raise ValueError("finalMutationRate should be <= "
+                           "initialMutationRate")
         
         if logInterval is not None and logInterval <= 0:
             raise ValueError("logInterval must be positive")
         
         self.maxGenerations: int = maxGenerations
         self.population: List[Specimen] = []
-        self.eliteSize: int = eliteSize if eliteSize is not None else max(1, populationSize // 10)
-        self.convergenceGenerations: int = convergenceGenerations if convergenceGenerations is not None else max(1, maxGenerations // 20)
+        self.eliteSize: int = (eliteSize if eliteSize is not None
+                              else max(1, populationSize // 10))
+        self.convergenceGenerations: int = (
+            convergenceGenerations if convergenceGenerations is not None
+            else max(1, maxGenerations // 20))
         self.convergenceThreshold: float = convergenceThreshold
-        self.tournamentSize: int = tournamentSize if tournamentSize is not None else min(3, populationSize)
+        self.tournamentSize: int = (tournamentSize if tournamentSize
+                                   is not None else min(3, populationSize))
         
         # Adaptive mutation parameters
         self.adaptiveMutation: bool = adaptiveMutation
-        self.initialMutationRate: float = initialMutationRate if initialMutationRate is not None else 1.0
-        self.finalMutationRate: float = finalMutationRate if finalMutationRate is not None else 0.1
+        self.initialMutationRate: float = (initialMutationRate
+                                          if initialMutationRate is not None
+                                          else 1.0)
+        self.finalMutationRate: float = (finalMutationRate
+                                        if finalMutationRate is not None
+                                        else 0.1)
         self.currentMutationRate: float = self.initialMutationRate
         
         # Progress tracking parameters
         self.progressCallback: Optional[Callable] = progressCallback
-        self.logInterval: int = logInterval if logInterval is not None else max(1, maxGenerations // 100)
+        self.logInterval: int = (logInterval if logInterval is not None
+                                else max(1, maxGenerations // 100))
         self.verbose: bool = verbose
         self.startTime: float = 0.0
         self.fitnessHistory: List[float] = []
@@ -218,8 +251,9 @@ class Specie:
         """
         Log progress information for the current generation.
         
-        Calls the progress callback if provided and prints progress information
-        if verbose mode is enabled. Logs at the specified interval.
+        Calls the progress callback if provided and prints progress
+        information if verbose mode is enabled. Logs at the specified
+        interval.
         """
         if self.generation % self.logInterval != 0 and self.generation != 1:
             return
@@ -241,7 +275,8 @@ class Specie:
         # Call progress callback if provided
         if self.progressCallback:
             try:
-                self.progressCallback(self.generation, self.bestFitness, progress_percent)
+                self.progressCallback(self.generation, self.bestFitness,
+                                    progress_percent)
             except Exception as e:
                 print(f"Warning: Progress callback failed: {e}")
         
@@ -270,7 +305,8 @@ class Specie:
         progress = min(self.generation / self.maxGenerations, 1.0)
         
         # Use exponential decay: rate = initial * (final/initial)^progress
-        decay_factor = (self.finalMutationRate / self.initialMutationRate) ** progress
+        decay_factor = ((self.finalMutationRate / self.initialMutationRate)
+                       ** progress)
         self.currentMutationRate = self.initialMutationRate * decay_factor
 
     def tournamentSelection(self) -> 'Specimen':
@@ -279,13 +315,16 @@ class Specie:
         
         Tournament selection works by:
         1. Randomly selecting tournamentSize specimens from the population
-        2. Returning the specimen with the highest fitness from this tournament
+        2. Returning the specimen with the highest fitness from this
+           tournament
         
         This provides better genetic pressure than random selection while
-        still maintaining diversity by giving weaker specimens a chance to compete.
+        still maintaining diversity by giving weaker specimens a chance to
+        compete.
         
         Returns:
-            Specimen: The winner of the tournament (specimen with highest fitness)
+            Specimen: The winner of the tournament (specimen with highest
+                fitness)
             
         Raises:
             RuntimeError: If tournament selection fails
@@ -293,10 +332,12 @@ class Specie:
         try:
             # Randomly select tournament participants
             if self.tournamentSize >= len(self.population):
-                # If tournament size is >= population size, just return the best
+                # If tournament size is >= population size, just return
+                # the best
                 return self.population[0]
             
-            tournament_participants = sample(self.population, self.tournamentSize)
+            tournament_participants = sample(self.population,
+                                           self.tournamentSize)
             
             # Return the specimen with the highest fitness
             winner = max(tournament_participants, key=lambda x: x.fitness)
@@ -307,13 +348,13 @@ class Specie:
 
     def reproduction(self) -> None:
         """
-        Perform one generation of reproduction with elitism, tournament selection,
-        and adaptive mutation rate.
+        Perform one generation of reproduction with elitism, tournament
+        selection, and adaptive mutation rate.
         
-        Preserves the best specimens (elite), uses tournament selection to choose
-        parents from the population, creates offspring through crossover and mutation
-        with the current adaptive mutation rate, then combines elite with offspring
-        to form the next generation.
+        Preserves the best specimens (elite), uses tournament selection to
+        choose parents from the population, creates offspring through
+        crossover and mutation with the current adaptive mutation rate, then
+        combines elite with offspring to form the next generation.
         
         Raises:
             RuntimeError: If reproduction fails due to specimen errors
@@ -344,7 +385,8 @@ class Specie:
                 son.computeFitness()  # Evaluate new specimen
                 offspring.append(son)
             except Exception as e:
-                # Skip this offspring if creation fails, but continue with others
+                # Skip this offspring if creation fails, but continue with
+                # others
                 print(f"Warning: Failed to create offspring: {e}")
                 continue
         
@@ -360,11 +402,12 @@ class Specie:
 
     def checkConvergence(self) -> None:
         """
-        Check if the population has converged by comparing current best fitness
-        with the previous best fitness.
+        Check if the population has converged by comparing current best
+        fitness with the previous best fitness.
         
         Updates convergence tracking variables and sets converged flag if
-        no significant improvement has been seen for the specified number of generations.
+        no significant improvement has been seen for the specified number of
+        generations.
         """
         if not self.population:
             return
@@ -384,7 +427,8 @@ class Specie:
             self.generationsWithoutImprovement += 1
         
         # Check if we've converged
-        if self.generationsWithoutImprovement >= self.convergenceGenerations:
+        if (self.generationsWithoutImprovement >=
+                self.convergenceGenerations):
             self.converged = True
 
     def evolution(self) -> None:
@@ -397,7 +441,8 @@ class Specie:
         - Population converges (no improvement for convergenceGenerations)
         
         Raises:
-            RuntimeError: If evolution fails due to population or reproduction errors
+            RuntimeError: If evolution fails due to population or reproduction
+                errors
         """
         if not self.population:
             raise RuntimeError("Cannot evolve empty population")
@@ -407,19 +452,23 @@ class Specie:
         self.startTime = time.time()
         
         if self.verbose:
-            print(f"Starting evolution with {len(self.population)} specimens for up to {self.maxGenerations} generations")
-            print(f"Elite size: {self.eliteSize}, Tournament size: {self.tournamentSize}")
-            print(f"Convergence: {self.convergenceGenerations} generations, threshold: {self.convergenceThreshold}")
+            print(f"Starting evolution with {len(self.population)} specimens "
+                  f"for up to {self.maxGenerations} generations")
+            print(f"Elite size: {self.eliteSize}, "
+                  f"Tournament size: {self.tournamentSize}")
+            print(f"Convergence: {self.convergenceGenerations} generations, "
+                  f"threshold: {self.convergenceThreshold}")
             if self.adaptiveMutation:
-                print(f"Adaptive mutation: {self.initialMutationRate} → {self.finalMutationRate}")
+                print(f"Adaptive mutation: {self.initialMutationRate} → "
+                      f"{self.finalMutationRate}")
             print("-" * 100)
         
         # Log initial progress
         self.logProgress()
         
         try:
-            while (not self.population[0].isSolution() and 
-                   self.generation < self.maxGenerations and 
+            while (not self.population[0].isSolution() and
+                   self.generation < self.maxGenerations and
                    not self.converged):
                 
                 self.reproduction()
@@ -428,7 +477,8 @@ class Specie:
                 self.logProgress()
                 
         except Exception as e:
-            raise RuntimeError(f"Evolution failed at generation {self.generation}: {e}")
+            raise RuntimeError(f"Evolution failed at generation "
+                             f"{self.generation}: {e}")
         
         # Final progress log
         if self.verbose:
@@ -449,22 +499,28 @@ class Specie:
         Returns:
             dict: Dictionary containing convergence information including:
                 - converged: Whether the algorithm has converged
-                - generations_without_improvement: Number of generations without improvement
+                - generations_without_improvement: Number of generations
+                  without improvement
                 - best_fitness: Current best fitness value
-                - convergence_threshold: The threshold used for detecting improvement
-                - tournament_size: The size of tournaments used for parent selection
+                - convergence_threshold: The threshold used for detecting
+                  improvement
+                - tournament_size: The size of tournaments used for parent
+                  selection
                 - adaptive_mutation: Whether adaptive mutation is enabled
                 - current_mutation_rate: The current mutation rate multiplier
                 - initial_mutation_rate: The starting mutation rate multiplier
                 - final_mutation_rate: The ending mutation rate multiplier
-                - fitness_history: List of best fitness values over generations
+                - fitness_history: List of best fitness values over
+                  generations
                 - total_time: Total evolution time in seconds
         """
-        total_time = time.time() - self.startTime if self.startTime > 0 else 0
+        total_time = (time.time() - self.startTime
+                     if self.startTime > 0 else 0)
         
         return {
             'converged': self.converged,
-            'generations_without_improvement': self.generationsWithoutImprovement,
+            'generations_without_improvement':
+                self.generationsWithoutImprovement,
             'best_fitness': self.bestFitness,
             'convergence_threshold': self.convergenceThreshold,
             'tournament_size': self.tournamentSize,
