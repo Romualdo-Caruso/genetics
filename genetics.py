@@ -88,6 +88,24 @@ class Specimen:
         """
         raise NotImplementedError()
 
+    def getDiversityMetric(self) -> float:
+        """
+        Get a numeric value representing this specimen for diversity calculation.
+        
+        This method should return a representative numeric value that can be
+        used to measure population diversity. For example, this could be the
+        fitness value, a hash of the specimen's parameters, or a custom
+        diversity metric.
+        
+        Returns:
+            float: A numeric value representing this specimen
+            
+        Note:
+            Default implementation uses fitness. Subclasses should override
+            this method if they have better diversity metrics available.
+        """
+        return self.fitness
+
 
 class Specie:
     """
@@ -106,7 +124,8 @@ class Specie:
     stops improving. Uses tournament selection for better genetic pressure in
     parent selection. Implements adaptive mutation rate that decreases as the
     algorithm converges. Provides optional progress tracking and logging for
-    long-running evolutions.
+    long-running evolutions. Monitors population diversity to prevent premature
+    convergence by maintaining genetic diversity.
     """
 
     def __init__(self, specimenClass: Type[Specimen], populationSize: int,
@@ -116,6 +135,9 @@ class Specie:
                  tournamentSize: int = None, adaptiveMutation: bool = True,
                  initialMutationRate: float = None,
                  finalMutationRate: float = None,
+                 diversityMonitoring: bool = True,
+                 diversityThreshold: float = None,
+                 diversityMutationBoost: float = None,
                  progressCallback: Optional[Callable] = None,
                  logInterval: int = None, verbose: bool = False) -> None:
         """
@@ -141,6 +163,12 @@ class Specie:
                 multiplier. Defaults to 1.0.
             finalMutationRate (float, optional): Ending mutation rate
                 multiplier. Defaults to 0.1.
+            diversityMonitoring (bool, optional): Whether to monitor and
+                maintain population diversity. Defaults to True.
+            diversityThreshold (float, optional): Minimum diversity level
+                below which mutation rate is boosted. Defaults to 0.1.
+            diversityMutationBoost (float, optional): Multiplier applied to
+                mutation rate when diversity is low. Defaults to 3.0.
             progressCallback (Callable, optional): Function to call with
                 progress updates. Should accept (generation, best_fitness,
                 progress_percent).
@@ -192,6 +220,14 @@ class Specie:
             raise ValueError("finalMutationRate should be <= "
                            "initialMutationRate")
         
+        if (diversityThreshold is not None and
+                (diversityThreshold < 0 or diversityThreshold > 1)):
+            raise ValueError("diversityThreshold must be between 0 and 1")
+        
+        if (diversityMutationBoost is not None and
+                diversityMutationBoost <= 0):
+            raise ValueError("diversityMutationBoost must be positive")
+        
         if logInterval is not None and logInterval <= 0:
             raise ValueError("logInterval must be positive")
         
@@ -215,6 +251,18 @@ class Specie:
                                         if finalMutationRate is not None
                                         else 0.1)
         self.currentMutationRate: float = self.initialMutationRate
+        
+        # Diversity monitoring parameters
+        self.diversityMonitoring: bool = diversityMonitoring
+        self.diversityThreshold: float = (diversityThreshold
+                                         if diversityThreshold is not None
+                                         else 0.1)
+        self.diversityMutationBoost: float = (diversityMutationBoost
+                                             if diversityMutationBoost is not None
+                                             else 3.0)
+        self.currentDiversity: float = 1.0
+        self.diversityHistory: List[float] = []
+        self.lowDiversityGenerations: int = 0
         
         # Progress tracking parameters
         self.progressCallback: Optional[Callable] = progressCallback
@@ -246,6 +294,96 @@ class Specie:
         if self.population:
             self.bestFitness = self.population[0].fitness
             self.fitnessHistory.append(self.bestFitness)
+        
+        # Initialize diversity tracking
+        if self.diversityMonitoring:
+            self.currentDiversity = self.calculateDiversity()
+            self.diversityHistory.append(self.currentDiversity)
+
+    def calculateDiversity(self) -> float:
+        """
+        Calculate the diversity of the current population.
+        
+        Diversity is measured as the normalized standard deviation of the
+        diversity metrics of all specimens in the population. A value of 0
+        indicates all specimens are identical, while higher values indicate
+        greater diversity.
+        
+        Returns:
+            float: Diversity value between 0 and 1, where 0 is no diversity
+                and 1 is maximum diversity
+        """
+        if len(self.population) <= 1:
+            return 0.0
+        
+        try:
+            # Get diversity metrics from all specimens
+            metrics = [specimen.getDiversityMetric() for specimen in self.population]
+            
+            # Calculate mean
+            mean_metric = sum(metrics) / len(metrics)
+            
+            # Calculate variance
+            variance = sum((metric - mean_metric) ** 2 for metric in metrics) / len(metrics)
+            
+            # Calculate standard deviation
+            std_dev = variance ** 0.5
+            
+            # Normalize by the range of values to get a value between 0 and 1
+            if len(metrics) > 1:
+                metric_range = max(metrics) - min(metrics)
+                if metric_range > 0:
+                    normalized_diversity = std_dev / metric_range
+                    # Clamp to [0, 1] range
+                    return min(1.0, max(0.0, normalized_diversity))
+            
+            return 0.0
+            
+        except Exception as e:
+            # If diversity calculation fails, assume low diversity
+            if self.verbose:
+                print(f"Warning: Diversity calculation failed: {e}")
+            return 0.0
+
+    def checkDiversity(self) -> None:
+        """
+        Check population diversity and update diversity tracking.
+        
+        Updates the current diversity measure and tracks how many generations
+        have had low diversity. This information is used to boost mutation
+        rates when diversity becomes too low.
+        """
+        if not self.diversityMonitoring:
+            return
+        
+        self.currentDiversity = self.calculateDiversity()
+        self.diversityHistory.append(self.currentDiversity)
+        
+        # Track consecutive generations with low diversity
+        if self.currentDiversity < self.diversityThreshold:
+            self.lowDiversityGenerations += 1
+        else:
+            self.lowDiversityGenerations = 0
+
+    def getDiversityAdjustedMutationRate(self) -> float:
+        """
+        Get the mutation rate adjusted for current population diversity.
+        
+        If diversity monitoring is enabled and diversity is below the
+        threshold, the mutation rate is boosted to increase genetic diversity.
+        
+        Returns:
+            float: The adjusted mutation rate
+        """
+        base_rate = self.currentMutationRate
+        
+        if (self.diversityMonitoring and 
+            self.currentDiversity < self.diversityThreshold):
+            # Boost mutation rate when diversity is low
+            adjusted_rate = base_rate * self.diversityMutationBoost
+            return adjusted_rate
+        
+        return base_rate
 
     def logProgress(self) -> None:
         """
@@ -253,7 +391,8 @@ class Specie:
         
         Calls the progress callback if provided and prints progress
         information if verbose mode is enabled. Logs at the specified
-        interval.
+        interval. Includes diversity information when diversity monitoring
+        is enabled.
         """
         if self.generation % self.logInterval != 0 and self.generation != 1:
             return
@@ -282,11 +421,22 @@ class Specie:
         
         # Print verbose progress information
         if self.verbose:
+            diversity_info = ""
+            if self.diversityMonitoring:
+                diversity_info = (f" | Diversity: {self.currentDiversity:6.4f} "
+                                f"(Low: {self.lowDiversityGenerations:3d})")
+            
+            effective_mutation = self.getDiversityAdjustedMutationRate()
+            mutation_info = f"Mutation Rate: {effective_mutation:6.4f}"
+            if effective_mutation != self.currentMutationRate:
+                mutation_info += f" (base: {self.currentMutationRate:6.4f})"
+            
             print(f"Generation {self.generation:6d}/{self.maxGenerations} "
                   f"({progress_percent:5.1f}%) | "
                   f"Best Fitness: {self.bestFitness:12.6e} | "
-                  f"Mutation Rate: {self.currentMutationRate:6.4f} | "
-                  f"No Improvement: {self.generationsWithoutImprovement:4d} | "
+                  f"{mutation_info} | "
+                  f"No Improvement: {self.generationsWithoutImprovement:4d}"
+                  f"{diversity_info} | "
                   f"Elapsed: {elapsed_time:6.1f}s | "
                   f"ETA: {estimated_remaining:6.1f}s")
 
@@ -353,8 +503,9 @@ class Specie:
         
         Preserves the best specimens (elite), uses tournament selection to
         choose parents from the population, creates offspring through
-        crossover and mutation with the current adaptive mutation rate, then
-        combines elite with offspring to form the next generation.
+        crossover and mutation with the current adaptive mutation rate
+        (adjusted for diversity), then combines elite with offspring to form
+        the next generation.
         
         Raises:
             RuntimeError: If reproduction fails due to specimen errors
@@ -367,6 +518,9 @@ class Specie:
         
         # Update mutation rate for this generation
         self.updateMutationRate()
+        
+        # Get diversity-adjusted mutation rate
+        effective_mutation_rate = self.getDiversityAdjustedMutationRate()
         
         # Preserve elite specimens (best performers)
         elite = self.population[:self.eliteSize]
@@ -381,7 +535,7 @@ class Specie:
                 
                 # Create offspring through crossover and mutation
                 son = father + mother  # Crossover
-                son.mutate(self.currentMutationRate)  # Adaptive mutation
+                son.mutate(effective_mutation_rate)  # Diversity-adjusted mutation
                 son.computeFitness()  # Evaluate new specimen
                 offspring.append(son)
             except Exception as e:
@@ -440,6 +594,8 @@ class Specie:
         - Maximum number of generations is reached
         - Population converges (no improvement for convergenceGenerations)
         
+        Includes diversity monitoring to prevent premature convergence.
+        
         Raises:
             RuntimeError: If evolution fails due to population or reproduction
                 errors
@@ -461,7 +617,10 @@ class Specie:
             if self.adaptiveMutation:
                 print(f"Adaptive mutation: {self.initialMutationRate} → "
                       f"{self.finalMutationRate}")
-            print("-" * 100)
+            if self.diversityMonitoring:
+                print(f"Diversity monitoring: threshold {self.diversityThreshold}, "
+                      f"boost factor {self.diversityMutationBoost}")
+            print("-" * 120)
         
         # Log initial progress
         self.logProgress()
@@ -474,6 +633,7 @@ class Specie:
                 self.reproduction()
                 self.generation += 1
                 self.checkConvergence()
+                self.checkDiversity()
                 self.logProgress()
                 
         except Exception as e:
@@ -482,7 +642,7 @@ class Specie:
         
         # Final progress log
         if self.verbose:
-            print("-" * 100)
+            print("-" * 120)
             total_time = time.time() - self.startTime
             print(f"Evolution completed in {total_time:.2f} seconds")
             if self.population[0].isSolution():
@@ -491,6 +651,13 @@ class Specie:
                 print("Algorithm converged (no improvement)")
             else:
                 print("Maximum generations reached")
+            
+            if self.diversityMonitoring:
+                avg_diversity = sum(self.diversityHistory) / len(self.diversityHistory)
+                min_diversity = min(self.diversityHistory)
+                print(f"Diversity stats - Average: {avg_diversity:.4f}, "
+                      f"Minimum: {min_diversity:.4f}, "
+                      f"Final: {self.currentDiversity:.4f}")
 
     def getConvergenceInfo(self) -> dict:
         """
@@ -510,14 +677,20 @@ class Specie:
                 - current_mutation_rate: The current mutation rate multiplier
                 - initial_mutation_rate: The starting mutation rate multiplier
                 - final_mutation_rate: The ending mutation rate multiplier
+                - diversity_monitoring: Whether diversity monitoring is enabled
+                - current_diversity: Current population diversity level
+                - diversity_threshold: Threshold below which mutation is boosted
+                - diversity_mutation_boost: Multiplier for low diversity
+                - low_diversity_generations: Consecutive generations with low diversity
                 - fitness_history: List of best fitness values over
                   generations
+                - diversity_history: List of diversity values over generations
                 - total_time: Total evolution time in seconds
         """
         total_time = (time.time() - self.startTime
                      if self.startTime > 0 else 0)
         
-        return {
+        info = {
             'converged': self.converged,
             'generations_without_improvement':
                 self.generationsWithoutImprovement,
@@ -531,6 +704,21 @@ class Specie:
             'fitness_history': self.fitnessHistory.copy(),
             'total_time': total_time
         }
+        
+        # Add diversity information if monitoring is enabled
+        if self.diversityMonitoring:
+            info.update({
+                'diversity_monitoring': self.diversityMonitoring,
+                'current_diversity': self.currentDiversity,
+                'diversity_threshold': self.diversityThreshold,
+                'diversity_mutation_boost': self.diversityMutationBoost,
+                'low_diversity_generations': self.lowDiversityGenerations,
+                'diversity_history': self.diversityHistory.copy()
+            })
+        else:
+            info['diversity_monitoring'] = False
+        
+        return info
 
     def getFitnessHistory(self) -> List[float]:
         """
@@ -540,6 +728,18 @@ class Specie:
             List[float]: List of best fitness values, one per generation
         """
         return self.fitnessHistory.copy()
+
+    def getDiversityHistory(self) -> List[float]:
+        """
+        Get the history of population diversity values over generations.
+        
+        Returns:
+            List[float]: List of diversity values, one per generation.
+                Returns empty list if diversity monitoring is disabled.
+        """
+        if self.diversityMonitoring:
+            return self.diversityHistory.copy()
+        return []
 
     def getProgressBar(self, width: int = 50) -> str:
         """
