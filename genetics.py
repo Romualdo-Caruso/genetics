@@ -6,9 +6,25 @@ This module provides base classes for implementing genetic algorithms:
 - Specie: Manages a population of specimens and handles evolution process
 """
 
-from random import randint, sample
-from typing import Type, List, Optional, Callable
+from random import randint, sample, random
+from typing import Type, List, Optional, Callable, Union
 import time
+from enum import Enum
+
+
+class CrossoverMethod(Enum):
+    """
+    Enumeration of available crossover methods.
+    
+    Each method represents a different strategy for combining two parent
+    specimens to create offspring.
+    """
+    AVERAGE = "average"
+    WEIGHTED_AVERAGE = "weighted_average"
+    GEOMETRIC_MEAN = "geometric_mean"
+    RANDOM_CHOICE = "random_choice"
+    BLEND_ALPHA = "blend_alpha"
+    CUSTOM = "custom"
 
 
 class Specimen:
@@ -41,7 +57,10 @@ class Specimen:
 
     def __add__(self, other: 'Specimen') -> 'Specimen':
         """
-        Crossover operation to create offspring from two parent specimens.
+        Default crossover operation to create offspring from two parent specimens.
+        
+        This method provides backward compatibility. New implementations should
+        override the crossover method instead.
         
         Args:
             other (Specimen): The other parent specimen
@@ -52,7 +71,28 @@ class Specimen:
         Raises:
             NotImplementedError: Must be implemented by subclasses
         """
-        raise NotImplementedError()
+        return self.crossover(other, CrossoverMethod.AVERAGE)
+
+    def crossover(self, other: 'Specimen', method: CrossoverMethod = CrossoverMethod.AVERAGE,
+                 **kwargs) -> 'Specimen':
+        """
+        Crossover operation to create offspring from two parent specimens.
+        
+        Args:
+            other (Specimen): The other parent specimen
+            method (CrossoverMethod): The crossover method to use
+            **kwargs: Additional parameters for specific crossover methods
+                - weight: Weight for weighted average (0.0 to 1.0)
+                - alpha: Alpha parameter for blend crossover
+                - custom_func: Custom crossover function for CUSTOM method
+            
+        Returns:
+            Specimen: A new offspring specimen
+            
+        Raises:
+            NotImplementedError: Must be implemented by subclasses
+        """
+        raise NotImplementedError("Subclasses must implement crossover method")
 
     def mutate(self, mutationRate: float = None) -> None:
         """
@@ -125,7 +165,8 @@ class Specie:
     parent selection. Implements adaptive mutation rate that decreases as the
     algorithm converges. Provides optional progress tracking and logging for
     long-running evolutions. Monitors population diversity to prevent premature
-    convergence by maintaining genetic diversity.
+    convergence by maintaining genetic diversity. Supports configurable
+    crossover methods for different reproduction strategies.
     """
 
     def __init__(self, specimenClass: Type[Specimen], populationSize: int,
@@ -138,6 +179,8 @@ class Specie:
                  diversityMonitoring: bool = True,
                  diversityThreshold: float = None,
                  diversityMutationBoost: float = None,
+                 crossoverMethod: CrossoverMethod = CrossoverMethod.AVERAGE,
+                 crossoverParams: dict = None,
                  progressCallback: Optional[Callable] = None,
                  logInterval: int = None, verbose: bool = False) -> None:
         """
@@ -169,6 +212,10 @@ class Specie:
                 below which mutation rate is boosted. Defaults to 0.1.
             diversityMutationBoost (float, optional): Multiplier applied to
                 mutation rate when diversity is low. Defaults to 3.0.
+            crossoverMethod (CrossoverMethod, optional): The crossover method
+                to use for reproduction. Defaults to AVERAGE.
+            crossoverParams (dict, optional): Parameters for the crossover
+                method. Defaults to empty dict.
             progressCallback (Callable, optional): Function to call with
                 progress updates. Should accept (generation, best_fitness,
                 progress_percent).
@@ -228,6 +275,9 @@ class Specie:
                 diversityMutationBoost <= 0):
             raise ValueError("diversityMutationBoost must be positive")
         
+        if not isinstance(crossoverMethod, CrossoverMethod):
+            raise TypeError("crossoverMethod must be a CrossoverMethod enum")
+        
         if logInterval is not None and logInterval <= 0:
             raise ValueError("logInterval must be positive")
         
@@ -264,6 +314,13 @@ class Specie:
         self.diversityHistory: List[float] = []
         self.lowDiversityGenerations: int = 0
         
+        # Crossover parameters
+        self.crossoverMethod: CrossoverMethod = crossoverMethod
+        self.crossoverParams: dict = crossoverParams if crossoverParams is not None else {}
+        
+        # Validate crossover parameters
+        self._validateCrossoverParams()
+        
         # Progress tracking parameters
         self.progressCallback: Optional[Callable] = progressCallback
         self.logInterval: int = (logInterval if logInterval is not None
@@ -299,6 +356,28 @@ class Specie:
         if self.diversityMonitoring:
             self.currentDiversity = self.calculateDiversity()
             self.diversityHistory.append(self.currentDiversity)
+
+    def _validateCrossoverParams(self) -> None:
+        """
+        Validate crossover parameters based on the selected method.
+        
+        Raises:
+            ValueError: If crossover parameters are invalid for the method
+        """
+        if self.crossoverMethod == CrossoverMethod.WEIGHTED_AVERAGE:
+            weight = self.crossoverParams.get('weight', 0.5)
+            if not isinstance(weight, (int, float)) or weight < 0 or weight > 1:
+                raise ValueError("weight parameter for weighted average must be between 0 and 1")
+        
+        elif self.crossoverMethod == CrossoverMethod.BLEND_ALPHA:
+            alpha = self.crossoverParams.get('alpha', 0.5)
+            if not isinstance(alpha, (int, float)) or alpha < 0:
+                raise ValueError("alpha parameter for blend crossover must be non-negative")
+        
+        elif self.crossoverMethod == CrossoverMethod.CUSTOM:
+            custom_func = self.crossoverParams.get('custom_func')
+            if not callable(custom_func):
+                raise ValueError("custom_func parameter must be callable for custom crossover")
 
     def calculateDiversity(self) -> float:
         """
@@ -431,10 +510,13 @@ class Specie:
             if effective_mutation != self.currentMutationRate:
                 mutation_info += f" (base: {self.currentMutationRate:6.4f})"
             
+            crossover_info = f"Crossover: {self.crossoverMethod.value}"
+            
             print(f"Generation {self.generation:6d}/{self.maxGenerations} "
                   f"({progress_percent:5.1f}%) | "
                   f"Best Fitness: {self.bestFitness:12.6e} | "
                   f"{mutation_info} | "
+                  f"{crossover_info} | "
                   f"No Improvement: {self.generationsWithoutImprovement:4d}"
                   f"{diversity_info} | "
                   f"Elapsed: {elapsed_time:6.1f}s | "
@@ -499,13 +581,13 @@ class Specie:
     def reproduction(self) -> None:
         """
         Perform one generation of reproduction with elitism, tournament
-        selection, and adaptive mutation rate.
+        selection, configurable crossover, and adaptive mutation rate.
         
         Preserves the best specimens (elite), uses tournament selection to
         choose parents from the population, creates offspring through
-        crossover and mutation with the current adaptive mutation rate
-        (adjusted for diversity), then combines elite with offspring to form
-        the next generation.
+        configurable crossover and mutation with the current adaptive mutation
+        rate (adjusted for diversity), then combines elite with offspring to
+        form the next generation.
         
         Raises:
             RuntimeError: If reproduction fails due to specimen errors
@@ -533,8 +615,8 @@ class Specie:
                 father = self.tournamentSelection()
                 mother = self.tournamentSelection()
                 
-                # Create offspring through crossover and mutation
-                son = father + mother  # Crossover
+                # Create offspring through configurable crossover and mutation
+                son = father.crossover(mother, self.crossoverMethod, **self.crossoverParams)
                 son.mutate(effective_mutation_rate)  # Diversity-adjusted mutation
                 son.computeFitness()  # Evaluate new specimen
                 offspring.append(son)
@@ -594,7 +676,8 @@ class Specie:
         - Maximum number of generations is reached
         - Population converges (no improvement for convergenceGenerations)
         
-        Includes diversity monitoring to prevent premature convergence.
+        Includes diversity monitoring to prevent premature convergence and
+        configurable crossover methods for different reproduction strategies.
         
         Raises:
             RuntimeError: If evolution fails due to population or reproduction
@@ -620,6 +703,9 @@ class Specie:
             if self.diversityMonitoring:
                 print(f"Diversity monitoring: threshold {self.diversityThreshold}, "
                       f"boost factor {self.diversityMutationBoost}")
+            print(f"Crossover method: {self.crossoverMethod.value}")
+            if self.crossoverParams:
+                print(f"Crossover parameters: {self.crossoverParams}")
             print("-" * 120)
         
         # Log initial progress
@@ -682,6 +768,8 @@ class Specie:
                 - diversity_threshold: Threshold below which mutation is boosted
                 - diversity_mutation_boost: Multiplier for low diversity
                 - low_diversity_generations: Consecutive generations with low diversity
+                - crossover_method: The crossover method being used
+                - crossover_params: Parameters for the crossover method
                 - fitness_history: List of best fitness values over
                   generations
                 - diversity_history: List of diversity values over generations
@@ -701,6 +789,8 @@ class Specie:
             'current_mutation_rate': self.currentMutationRate,
             'initial_mutation_rate': self.initialMutationRate,
             'final_mutation_rate': self.finalMutationRate,
+            'crossover_method': self.crossoverMethod.value,
+            'crossover_params': self.crossoverParams.copy(),
             'fitness_history': self.fitnessHistory.copy(),
             'total_time': total_time
         }

@@ -10,9 +10,10 @@ is evaluated as a potential root of the polynomial.
 The polynomial being solved is: z^3 + 3z^2 - 2z + 1 = 0
 """
 
-from genetics import Specimen, Specie
+from genetics import Specimen, Specie, CrossoverMethod
 from random import random
-from typing import Tuple
+from typing import Tuple, Callable
+import cmath
 
 
 class Point(Specimen):
@@ -66,6 +67,8 @@ class Point(Specimen):
         Crossover operation: create offspring by averaging two parent complex
         numbers.
         
+        This method provides backward compatibility with the old interface.
+        
         Args:
             other (Point): The other parent point
             
@@ -75,11 +78,110 @@ class Point(Specimen):
         Raises:
             TypeError: If other is not a Point instance
         """
+        return self.crossover(other, CrossoverMethod.AVERAGE)
+
+    def crossover(self, other: 'Point', method: CrossoverMethod = CrossoverMethod.AVERAGE,
+                 **kwargs) -> 'Point':
+        """
+        Configurable crossover operation to create offspring from two parent points.
+        
+        Args:
+            other (Point): The other parent point
+            method (CrossoverMethod): The crossover method to use
+            **kwargs: Additional parameters for specific crossover methods
+                - weight: Weight for weighted average (0.0 to 1.0)
+                - alpha: Alpha parameter for blend crossover
+                - custom_func: Custom crossover function for CUSTOM method
+            
+        Returns:
+            Point: A new point created using the specified crossover method
+            
+        Raises:
+            TypeError: If other is not a Point instance
+            ValueError: If crossover parameters are invalid
+        """
         if not isinstance(other, Point):
             raise TypeError("Can only crossover with another Point")
         
         p = Point()
-        p.z = (self.z + other.z) / 2.0
+        
+        if method == CrossoverMethod.AVERAGE:
+            # Simple average of both parents
+            p.z = (self.z + other.z) / 2.0
+            
+        elif method == CrossoverMethod.WEIGHTED_AVERAGE:
+            # Weighted average based on fitness or specified weight
+            weight = kwargs.get('weight')
+            if weight is None:
+                # Use fitness-based weighting if no weight specified
+                total_fitness = abs(self.fitness) + abs(other.fitness)
+                if total_fitness > 0:
+                    # Higher fitness gets more weight
+                    weight = abs(self.fitness) / total_fitness
+                else:
+                    weight = 0.5
+            
+            if not (0 <= weight <= 1):
+                raise ValueError("Weight must be between 0 and 1")
+            
+            p.z = weight * self.z + (1 - weight) * other.z
+            
+        elif method == CrossoverMethod.GEOMETRIC_MEAN:
+            # Geometric mean for complex numbers
+            # Use polar form to avoid issues with negative numbers
+            r1, theta1 = cmath.polar(self.z)
+            r2, theta2 = cmath.polar(other.z)
+            
+            # Geometric mean of magnitudes
+            r_mean = (r1 * r2) ** 0.5 if r1 > 0 and r2 > 0 else (abs(r1) + abs(r2)) / 2
+            
+            # Average of angles (handling wraparound)
+            theta_diff = theta2 - theta1
+            if theta_diff > cmath.pi:
+                theta_diff -= 2 * cmath.pi
+            elif theta_diff < -cmath.pi:
+                theta_diff += 2 * cmath.pi
+            theta_mean = theta1 + theta_diff / 2
+            
+            p.z = cmath.rect(r_mean, theta_mean)
+            
+        elif method == CrossoverMethod.RANDOM_CHOICE:
+            # Randomly choose one parent's value
+            p.z = self.z if random() < 0.5 else other.z
+            
+        elif method == CrossoverMethod.BLEND_ALPHA:
+            # Blend crossover with alpha parameter
+            alpha = kwargs.get('alpha', 0.5)
+            if alpha < 0:
+                raise ValueError("Alpha must be non-negative")
+            
+            # For complex numbers, apply blend to real and imaginary parts separately
+            real_min = min(self.z.real, other.z.real)
+            real_max = max(self.z.real, other.z.real)
+            real_range = real_max - real_min
+            real_new = real_min - alpha * real_range + random() * (real_range * (1 + 2 * alpha))
+            
+            imag_min = min(self.z.imag, other.z.imag)
+            imag_max = max(self.z.imag, other.z.imag)
+            imag_range = imag_max - imag_min
+            imag_new = imag_min - alpha * imag_range + random() * (imag_range * (1 + 2 * alpha))
+            
+            p.z = complex(real_new, imag_new)
+            
+        elif method == CrossoverMethod.CUSTOM:
+            # Use custom crossover function
+            custom_func = kwargs.get('custom_func')
+            if not callable(custom_func):
+                raise ValueError("custom_func must be callable")
+            
+            try:
+                p.z = custom_func(self.z, other.z)
+            except Exception as e:
+                raise RuntimeError(f"Custom crossover function failed: {e}")
+        
+        else:
+            raise ValueError(f"Unknown crossover method: {method}")
+        
         return p
 
     def mutate(self, mutationRate: float = None) -> None:
@@ -136,6 +238,18 @@ class Point(Specimen):
             return self.fitness > -1 * self.maximumError
         except Exception:
             return False
+
+    def getDiversityMetric(self) -> float:
+        """
+        Get a diversity metric based on the complex number's magnitude.
+        
+        This provides a better diversity measure than just fitness for
+        complex numbers.
+        
+        Returns:
+            float: The magnitude of the complex number
+        """
+        return abs(self.z)
 
     def __str__(self) -> str:
         """
@@ -218,18 +332,77 @@ def progress_callback(generation: int, best_fitness: float,
               f"Progress: {progress_percent:.1f}%")
 
 
+def custom_crossover_func(z1: complex, z2: complex) -> complex:
+    """
+    Custom crossover function that creates a weighted average based on magnitude.
+    
+    Args:
+        z1 (complex): First parent complex number
+        z2 (complex): Second parent complex number
+        
+    Returns:
+        complex: Offspring complex number
+    """
+    # Weight based on inverse of magnitude (smaller magnitude gets more weight)
+    mag1, mag2 = abs(z1), abs(z2)
+    if mag1 + mag2 > 0:
+        weight1 = mag2 / (mag1 + mag2)  # Inverse weighting
+        weight2 = mag1 / (mag1 + mag2)
+    else:
+        weight1 = weight2 = 0.5
+    
+    return weight1 * z1 + weight2 * z2
+
+
 if __name__ == '__main__':
     try:
-        # Create a species with 1000 specimens and allow up to 10000
-        # generations. Use early convergence detection: stop if no
-        # improvement for 100 generations. Use tournament selection with
-        # tournament size of 5 for better genetic pressure. Use adaptive
-        # mutation: start with high mutation rate (2.0) and decay to low
-        # (0.05). Enable verbose progress tracking with custom callback and
-        # 50-generation intervals
-        s = Specie(Point, 1000, 10000, convergenceGenerations=100,
+        # Demonstrate different crossover methods
+        crossover_methods = [
+            (CrossoverMethod.AVERAGE, {}, "Simple Average"),
+            (CrossoverMethod.WEIGHTED_AVERAGE, {'weight': 0.7}, "Weighted Average (0.7)"),
+            (CrossoverMethod.GEOMETRIC_MEAN, {}, "Geometric Mean"),
+            (CrossoverMethod.BLEND_ALPHA, {'alpha': 0.3}, "Blend Alpha (0.3)"),
+            (CrossoverMethod.CUSTOM, {'custom_func': custom_crossover_func}, "Custom Magnitude-Based")
+        ]
+        
+        print("Testing different crossover methods:")
+        print("=" * 60)
+        
+        for method, params, description in crossover_methods:
+            print(f"\nTesting {description}...")
+            
+            # Create a species with the specified crossover method
+            s = Specie(Point, 500, 2000, convergenceGenerations=50,
+                      tournamentSize=5, adaptiveMutation=True,
+                      initialMutationRate=2.0, finalMutationRate=0.05,
+                      crossoverMethod=method, crossoverParams=params,
+                      progressCallback=progress_callback, logInterval=200,
+                      verbose=False)  # Set to True for detailed output
+            
+            # Run the evolutionary algorithm
+            s.evolution()
+            
+            # Display results
+            convergence_info = s.getConvergenceInfo()
+            print(f"Result: {s.population[0].z:.6f}")
+            print(f"Fitness: {s.population[0].fitness:.6e}")
+            print(f"Generations: {s.generation}")
+            print(f"Time: {convergence_info['total_time']:.2f}s")
+            
+            if s.population[0].isSolution():
+                print("✓ Solution found!")
+            else:
+                print("✗ No solution found")
+        
+        print("\n" + "=" * 60)
+        print("Detailed run with verbose output:")
+        
+        # Run one detailed example with verbose output
+        s = Specie(Point, 1000, 5000, convergenceGenerations=100,
                   tournamentSize=5, adaptiveMutation=True,
                   initialMutationRate=2.0, finalMutationRate=0.05,
+                  crossoverMethod=CrossoverMethod.BLEND_ALPHA,
+                  crossoverParams={'alpha': 0.5},
                   progressCallback=progress_callback, logInterval=50,
                   verbose=True)
         
@@ -249,6 +422,8 @@ if __name__ == '__main__':
         print(f'Total time: {convergence_info["total_time"]:.2f} seconds')
         print(f'Generations per second: '
               f'{s.generation / convergence_info["total_time"]:.1f}')
+        print(f'Crossover method: {convergence_info["crossover_method"]}')
+        print(f'Crossover parameters: {convergence_info["crossover_params"]}')
         
         if convergence_info['converged']:
             print(f"Algorithm converged after "
